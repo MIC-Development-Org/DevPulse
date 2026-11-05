@@ -1,3 +1,5 @@
+<div align="center">
+
 # DevPulse
 
 An engineering-grade learning platform that takes students from web fundamentals to full-stack systems and blockchain architecture, built on active retrieval, interactive simulation, and verifiable server-side mastery gates.
@@ -8,6 +10,8 @@ An engineering-grade learning platform that takes students from web fundamentals
 [![Vitest](https://img.shields.io/badge/tested%20with-vitest-729B1B)](https://vitest.dev/)
 [![Playwright](https://img.shields.io/badge/e2e-playwright-2EAD33)](https://playwright.dev/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+</div>
 
 ---
 
