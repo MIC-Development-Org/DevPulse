@@ -16,9 +16,10 @@ import {
   Terminal,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { TRACKS } from "@/lib/data/mock-data";
 import { useToast } from "../ui/toast";
 import { api } from "@/lib/api/api-client";
+import { resetXP } from "@/lib/gamification/xp";
+import type { Track } from "@/lib/contracts";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -29,6 +30,33 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
+
+  // Phase 4: module navigation comes from the real DB-backed API. Fetched
+  // when the palette opens; failures are disclosed (never silently emptied).
+  const [tracks, setTracks] = React.useState<Track[] | null>(null);
+  const [tracksFailed, setTracksFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api
+      .getTracks()
+      .then((data) => {
+        if (!cancelled) {
+          setTracks(data);
+          setTracksFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTracks(null);
+          setTracksFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -123,7 +151,26 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             </Command.Group>
 
             {/* Modules by Track */}
-            {TRACKS.map((track) => (
+            {tracks === null && !tracksFailed ? (
+              <Command.Group
+                heading="Live Curriculum"
+                className="text-xs font-semibold text-foreground/40 px-2 py-1 pt-3"
+              >
+                <div className="px-3 py-2 text-sm text-foreground/50">
+                  Loading curriculum…
+                </div>
+              </Command.Group>
+            ) : tracksFailed ? (
+              <Command.Group
+                heading="Live Curriculum"
+                className="text-xs font-semibold text-foreground/40 px-2 py-1 pt-3"
+              >
+                <div className="px-3 py-2 text-sm text-foreground/50">
+                  The live curriculum is temporarily unavailable — close and reopen the palette to retry.
+                </div>
+              </Command.Group>
+            ) : tracks && tracks.length > 0 ? (
+              tracks.map((track) => (
               <Command.Group
                 key={track.id}
                 heading={`Track ${track.trackNumber}: ${track.title}`}
@@ -155,7 +202,17 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                   </Command.Item>
                 ))}
               </Command.Group>
-            ))}
+            ))
+            ) : (
+              <Command.Group
+                heading="Live Curriculum"
+                className="text-xs font-semibold text-foreground/40 px-2 py-1 pt-3"
+              >
+                <div className="px-3 py-2 text-sm text-foreground/50">
+                  No curriculum tracks available yet.
+                </div>
+              </Command.Group>
+            )}
 
             {/* Quick System Actions */}
             <Command.Group heading="Actions & System" className="text-xs font-semibold text-foreground/40 px-2 py-1 pt-3">
@@ -182,19 +239,29 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               <Command.Item
                 onSelect={() =>
                   handleSelect(async () => {
-                    await api.resetProgress();
-                    showToast({
-                      title: "Progress Reset",
-                      description: "Your mock learning progress has been restored to default seed state.",
-                      type: "success",
-                    });
-                    router.refresh();
+                    try {
+                      await api.resetProgress();
+                      // D5: XP stays client-side; resetting includes it.
+                      resetXP();
+                      showToast({
+                        title: "Progress Reset",
+                        description: "Server progress and local XP have been cleared.",
+                        type: "success",
+                      });
+                      router.refresh();
+                    } catch {
+                      showToast({
+                        title: "Reset failed",
+                        description: "The progress reset could not be completed. Please try again.",
+                        type: "error",
+                      });
+                    }
                   })
                 }
                 className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-4 h-4 text-rose-500" />
-                <span>Reset Local Progress State</span>
+                <span>Reset Progress</span>
               </Command.Item>
             </Command.Group>
           </Command.List>
