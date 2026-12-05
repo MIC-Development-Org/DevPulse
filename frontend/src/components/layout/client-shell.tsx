@@ -18,8 +18,14 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
 
   // Scroll to top on every route change so clicking the logo (or any nav link)
   // always lands at the top of the new page instead of a stale scroll position.
+  // Temporarily disable global `scroll-behavior: smooth` so the reset is
+  // immediate and cannot race Next.js's own post-navigation scroll handling.
   React.useEffect(() => {
-    window.scrollTo(0, 0);
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    root.style.scrollBehavior = previous;
   }, [pathname]);
 
   return (

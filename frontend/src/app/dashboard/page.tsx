@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
+import { useSession } from "next-auth/react";
+import { motion } from "framer-motion";
 import { api } from "@/lib/api/api-client";
+import type { SessionIdentity } from "@/lib/api/api-client";
 import { ApiError } from "@/lib/api/errors";
 import { UserProfile, Track } from "@/lib/contracts";
 import { ProgressRing } from "@/components/ui/progress-ring";
@@ -11,21 +13,20 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { readXPState, type XPState } from "@/lib/gamification/xp";
+import { readXPState, setXPUser, type XPState } from "@/lib/gamification/xp";
+import {
+  localDateKey,
+  recordLearningAction,
+} from "@/lib/gamification/activity";
 import {
   Flame,
   ArrowRight,
-  BookOpen,
   Award,
   Sparkles,
   GitBranch,
   CheckCircle2,
-  Lock,
   Clock,
   Calendar,
-  Layers,
-  Cpu,
-  Globe,
   Terminal,
   Zap,
   TrendingUp,
@@ -116,24 +117,18 @@ const heatLevels = [
   "bg-teal-600 ring-1 ring-inset ring-black/[0.03] dark:bg-mint shadow-[0_0_6px_rgba(94,234,212,0.5)] dark:ring-white/[0.03]",
 ];
 
-// ─── Leaderboard entry ────────────────────────────────────────────────────────
-// NOTE: The "You" entry is injected dynamically from the real signed-in user
-// (see render below). These cohort peers are static reference entries only.
-const MOCK_LEADERBOARD_PEERS = [
-  { rank: 2, name: "Priya S.",      xp: 4210, level: 6 },
-  { rank: 3, name: "Marcus T.",     xp: 3780, level: 5 },
-  { rank: 4, name: "Laila M.",      xp: 3410, level: 5 },
-  { rank: 5, name: "Jin W.",        xp: 2990, level: 4 },
-];
-
 // ─── Daily Mission ─────────────────────────────────────────────────────────
+// Done-state is derived from REAL recorded actions for today (see
+// lib/gamification/activity.ts). No mission starts pre-ticked, and clicking a
+// row can no longer fake completion.
 const DAILY_MISSIONS = [
-  { id: "read",  label: "Read one module section",     xp: 50,  done: true  },
-  { id: "quiz",  label: "Attempt a knowledge check",   xp: 100, done: false },
-  { id: "visit", label: "Open the Git Visualiser",     xp: 30,  done: true  },
-];
+  { id: "read", label: "Read a module section" },
+  { id: "quiz", label: "Attempt a knowledge check" },
+  { id: "git",  label: "Open the Git Visualiser" },
+] as const;
 
 export default function DashboardPage() {
+  const { data: session, status: sessionStatus } = useSession();
   const [user, setUser] = React.useState<UserProfile | null>(null);
   const [tracks, setTracks] = React.useState<Track[]>([]);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
@@ -143,19 +138,50 @@ export default function DashboardPage() {
   const [loadFailed, setLoadFailed] = React.useState<boolean>(false);
   const [calendarReady, setCalendarReady] = React.useState<boolean>(false);
   const [xpState, setXpState] = React.useState<XPState | null>(null);
-  const [missionsDone, setMissionsDone] = React.useState<Record<string, boolean>>(
-    Object.fromEntries(DAILY_MISSIONS.map((m) => [m.id, m.done]))
-  );
+  const [todayActions, setTodayActions] = React.useState<string[]>([]);
 
   React.useEffect(() => {
+    if (sessionStatus === "loading") return;
+
+    if (sessionStatus === "unauthenticated" || !session?.user?.id) {
+      setSignedOut(true);
+      setIsLoading(false);
+      setXpState(null);
+      return;
+    }
+
+    const identity: SessionIdentity = {
+      id: session.user.id,
+      name: session.user.name,
+      email: session.user.email,
+      image: session.user.image,
+    };
+
+    setIsLoading(true);
+    setSignedOut(false);
+    setLoadFailed(false);
+
     async function loadData() {
       try {
+        setXPUser(identity.id);
         const [userData, tracksData] = await Promise.all([
-          api.getUserProfile(),
+          api.getUserProfile(identity),
           api.getTracks(),
         ]);
-        setUser(userData);
+
+        // Record today's visit, then merge the freshly-computed REAL activity
+        // so streak, heatmap and daily missions are always current.
+        const snapshot = recordLearningAction(identity.id, "visit");
+        setUser({
+          ...userData,
+          streakDays: snapshot.streakDays,
+          weeklyActivity: snapshot.days,
+        });
+        setTodayActions(snapshot.todayActions);
         setTracks(tracksData);
+        setXpState(readXPState());
+        setSignedOut(false);
+        setLoadFailed(false);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           setSignedOut(true);
@@ -166,26 +192,25 @@ export default function DashboardPage() {
         setIsLoading(false);
       }
     }
-    loadData();
-    setXpState(readXPState());
+    void loadData();
     // Calendar dates depend on "today" - render after hydration to avoid
     // server/client date-time mismatches
     setCalendarReady(true);
-  }, []);
+  }, [
+    sessionStatus,
+    session?.user?.id,
+    session?.user?.name,
+    session?.user?.email,
+    session?.user?.image,
+  ]);
 
-  if (isLoading || (!user && !signedOut && !loadFailed)) {
+  if (isLoading || sessionStatus === "loading") {
     return (
       <div className="max-w-7xl mx-auto py-24 px-4 flex flex-col items-center gap-4">
         <div className="w-10 h-10 border-2 border-mint border-t-transparent rounded-full animate-spin" />
         <p className="text-sm text-foreground/50 font-mono">Loading dashboard...</p>
       </div>
     );
-  }
-
-  if (!user) {
-    // Unreachable state (signedOut/loadFailed panels render above); kept for
-    // exhaustive narrowing so the dashboard body can rely on `user`.
-    return null;
   }
 
   if (signedOut) {
@@ -243,16 +268,22 @@ export default function DashboardPage() {
     );
   }
 
+  if (!user) {
+    return null;
+  }
+
   const totalModules = tracks.reduce((acc, t) => acc + t.modules.length, 0);
   const completedCount = user.completedModuleIds.length;
-  const overallPercentage = Math.round((completedCount / totalModules) * 100);
+  const overallPercentage =
+    totalModules > 0 ? Math.round((completedCount / totalModules) * 100) : 0;
 
   const currentMod = tracks.flatMap((t) => t.modules).find((m) => m.id === user.currentModuleId) || tracks[0]?.modules[0];
   const currentTrack = tracks.find((t) => t.id === currentMod?.trackId) || tracks[0];
 
-  // LeetCode-style 16-week activity calendar — real dates, weeks run Sun→Sat
+  // LeetCode-style 16-week activity calendar — real dates, weeks run Sun→Sat.
+  // Cells come from the user's REAL recorded activity, never a synthetic
+  // sine-wave pattern.
   const CAL_WEEKS = 16;
-  const DAY_MS = 86400000;
   const today = new Date();
   const startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   startDate.setDate(startDate.getDate() - (CAL_WEEKS * 7 - 1));
@@ -268,11 +299,11 @@ export default function DashboardPage() {
       for (let d = 0; d < 7; d++) {
         const date = new Date(cursor);
         const isFuture = date > today;
-        const r = Math.abs(Math.sin(Math.floor(date.getTime() / DAY_MS)) * 43758.5453) % 1;
+        // Recorded days store 1–4 distinct learning actions; 0 = no activity.
+        const sessions = isFuture ? 0 : (user.weeklyActivity[localDateKey(date)] ?? 0);
         const level = isFuture
           ? (-1 as const)
-          : ((r < 0.2 ? 0 : Math.min(4, 1 + Math.floor(r * 5))) as 0 | 1 | 2 | 3 | 4);
-        const sessions = level === 0 || level === -1 ? 0 : level * 2 + Math.floor(r * 2);
+          : (Math.min(4, sessions) as 0 | 1 | 2 | 3 | 4);
         week.push({ date, level, sessions });
         cursor.setDate(cursor.getDate() + 1);
       }
@@ -290,6 +321,12 @@ export default function DashboardPage() {
 
   const DAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""];
 
+  // Missions are derived from what the user actually did today.
+  const missionsDone: Record<string, boolean> = {
+    read: todayActions.includes("read"),
+    quiz: todayActions.includes("quiz"),
+    git: todayActions.includes("git"),
+  };
   const missionsCompleted = Object.values(missionsDone).filter(Boolean).length;
 
   return (
@@ -319,20 +356,32 @@ export default function DashboardPage() {
           </h1>
 
           <p className="text-sm text-foreground/65 leading-relaxed max-w-lg">
-            You are on a{" "}
-            <strong className="text-foreground">{user.streakDays}-day streak</strong>.{" "}
+            {user.streakDays > 0 ? (
+              <>
+                You are on a{" "}
+                <strong className="text-foreground">
+                  {user.streakDays}-day streak
+                </strong>.{" "}
+              </>
+            ) : (
+              <>Start your streak today by opening a module.{" "}</>
+            )}
             {completedCount} of {totalModules} modules completed across all three engineering tracks.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Badge variant="amber" className="text-xs py-1 px-3 gap-1.5">
-              <Flame className="w-3.5 h-3.5 fill-amber-500" />
-              {user.streakDays} Days Consecutive
-            </Badge>
-            <Badge variant="mint" className="text-xs py-1 px-3 gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5" />
-              Top 5% Cohort Pace
-            </Badge>
+            {user.streakDays > 0 && (
+              <Badge variant="amber" className="text-xs py-1 px-3 gap-1.5">
+                <Flame className="w-3.5 h-3.5 fill-amber-500" />
+                {user.streakDays} {user.streakDays === 1 ? "Day" : "Days"} Consecutive
+              </Badge>
+            )}
+            {xpState && (
+              <Badge variant="mint" className="text-xs py-1 px-3 gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5" />
+                Level {xpState.level} • {xpState.levelTitle}
+              </Badge>
+            )}
           </div>
 
           {/* XP Bar */}
@@ -456,45 +505,47 @@ export default function DashboardPage() {
           </div>
 
           <div className="space-y-2.5">
-            {DAILY_MISSIONS.map((mission, i) => (
-              <motion.button
-                key={mission.id}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.25 + i * 0.07 }}
-                onClick={() => setMissionsDone((prev) => ({ ...prev, [mission.id]: !prev[mission.id] }))}
-                className={cn(
-                  "w-full flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 text-left group",
-                  missionsDone[mission.id]
-                    ? "border-emerald-500/25 bg-emerald-500/5"
-                    : "border-border/70 bg-slate-50 dark:bg-ink-950/40 hover:border-mint/30 hover:bg-mint/5"
-                )}
-              >
-                <div className={cn(
-                  "flex items-center justify-center w-5 h-5 rounded-full border-2 shrink-0 transition-all",
-                  missionsDone[mission.id]
-                    ? "border-emerald-400 bg-emerald-400"
-                    : "border-border/60 group-hover:border-mint"
-                )}>
-                  {missionsDone[mission.id] && (
-                    <CheckCircle2 className="w-3 h-3 text-white" />
+            {DAILY_MISSIONS.map((mission, i) => {
+              const done = missionsDone[mission.id];
+              return (
+                <motion.div
+                  key={mission.id}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.25 + i * 0.07 }}
+                  className={cn(
+                    "w-full flex items-center gap-3 p-3 rounded-xl border transition-all duration-200 text-left",
+                    done
+                      ? "border-emerald-500/25 bg-emerald-500/5"
+                      : "border-border/70 bg-slate-50 dark:bg-ink-950/40"
                   )}
-                </div>
-                <span className={cn(
-                  "flex-1 text-xs font-medium",
-                  missionsDone[mission.id] ? "text-foreground/50 line-through" : "text-foreground"
-                )}>
-                  {mission.label}
-                </span>
-                <span className={cn(
-                  "text-[10px] font-mono font-bold shrink-0",
-                  missionsDone[mission.id] ? "text-emerald-600 dark:text-emerald-400" : "text-blue-700 dark:text-track-1"
-                )}>
-                  +{mission.xp} XP
-                </span>
-              </motion.button>
-            ))}
+                >
+                  <div className={cn(
+                    "flex items-center justify-center w-5 h-5 rounded-full border-2 shrink-0 transition-all",
+                    done ? "border-emerald-400 bg-emerald-400" : "border-border/60"
+                  )}>
+                    {done && <CheckCircle2 className="w-3 h-3 text-white" />}
+                  </div>
+                  <span className={cn(
+                    "flex-1 text-xs font-medium",
+                    done ? "text-foreground/50 line-through" : "text-foreground"
+                  )}>
+                    {mission.label}
+                  </span>
+                  <span className={cn(
+                    "text-[10px] font-mono font-bold shrink-0",
+                    done ? "text-emerald-600 dark:text-emerald-400" : "text-foreground/40"
+                  )}>
+                    {done ? "DONE" : "PENDING"}
+                  </span>
+                </motion.div>
+              );
+            })}
           </div>
+          <p className="text-[10px] text-foreground/40 leading-relaxed">
+            Missions update from real activity — reading a module, submitting a
+            quiz attempt, or opening the Git visualiser.
+          </p>
         </motion.div>
 
         {/* Leaderboard */}
@@ -509,56 +560,33 @@ export default function DashboardPage() {
             <h3 className="font-display text-sm font-semibold text-foreground">Cohort Leaderboard</h3>
           </div>
           <div className="space-y-2">
-            {/* "You" entry — real signed-in user name, never a hardcoded default */}
-            {user && (
-              <motion.div
-                key="you"
-                initial={{ opacity: 0, x: 8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 }}
-                className="flex items-center gap-3 p-2.5 rounded-xl border border-mint/25 bg-mint/5"
-              >
-                <span className="w-5 text-center font-mono text-xs font-bold shrink-0 text-track-2">
-                  1
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold truncate text-mint">
-                    You ({user.name})
-                  </p>
-                  <p className="text-[10px] font-mono text-foreground/40">Level {xpState?.level ?? 1}</p>
-                </div>
-                <span className="text-[11px] font-mono font-bold text-foreground/70 shrink-0">
-                  {xpState?.totalXP.toLocaleString() ?? "0"} XP
-                </span>
-              </motion.div>
-            )}
-            {/* Cohort peers — static reference entries only */}
-            {MOCK_LEADERBOARD_PEERS.map((entry, i) => (
-              <motion.div
-                key={entry.name}
-                initial={{ opacity: 0, x: 8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.35 + (i + 1) * 0.06 }}
-                className="flex items-center gap-3 p-2.5 rounded-xl border border-transparent hover:bg-slate-50 dark:hover:bg-ink-950/40"
-              >
-                <span className={cn(
-                  "w-5 text-center font-mono text-xs font-bold shrink-0",
-                  entry.rank === 1 ? "text-track-2" : "text-foreground/40"
-                )}>
-                  {entry.rank}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold truncate text-foreground">
-                    {entry.name}
-                  </p>
-                  <p className="text-[10px] font-mono text-foreground/40">Level {entry.level}</p>
-                </div>
-                <span className="text-[11px] font-mono font-bold text-foreground/70 shrink-0">
-                  {entry.xp.toLocaleString()} XP
-                </span>
-              </motion.div>
-            ))}
+            {/* Real signed-in learner — no fabricated cohort peers or rank. */}
+            <motion.div
+              initial={{ opacity: 0, x: 8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.3 }}
+              className="flex items-center gap-3 p-2.5 rounded-xl border border-mint/25 bg-mint/5"
+            >
+              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-mint/10 font-display text-xs font-bold text-mint shrink-0">
+                {(user.name || user.email || "?").charAt(0).toUpperCase()}
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold truncate text-mint">
+                  {user.name}
+                </p>
+                <p className="text-[10px] font-mono text-foreground/40">
+                  Level {xpState?.level ?? 1} • {xpState?.levelTitle ?? "Initiate"}
+                </p>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-foreground/70 shrink-0">
+                {xpState?.totalXP.toLocaleString() ?? "0"} XP
+              </span>
+            </motion.div>
           </div>
+          <p className="text-[10px] text-foreground/40 leading-relaxed">
+            Live cohort rankings are not connected yet. No placeholder peers or
+            fake ranks are shown.
+          </p>
         </motion.div>
 
         {/* Recent Quiz Results */}
@@ -573,35 +601,53 @@ export default function DashboardPage() {
             <h3 className="font-display text-sm font-semibold text-foreground">Mastery Verification</h3>
           </div>
           <p className="text-[11px] text-foreground/55">
-            Server-scored at 80% gate. Results below are final.
+            Scored against the 80% mastery gate. Results below are your best
+            attempts.
           </p>
           <div className="space-y-2.5">
-            {Object.entries(user.quizScores).map(([mId, score], i) => {
-              const mod = tracks.flatMap((t) => t.modules).find((m) => m.id === mId);
-              if (!mod) return null;
-              return (
-                <motion.div
-                  key={mId}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.35 + i * 0.05 }}
-                  className="p-3 rounded-xl border border-border/70 bg-slate-50 dark:bg-ink-950/40 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="truncate pr-2">
-                    <p className="font-semibold text-foreground truncate">{mod.title}</p>
-                    <p className="text-[10px] text-foreground/45 font-mono">
-                      Track 0{mod.trackSlug === "web-foundations" ? "0" : "1"}
-                    </p>
-                  </div>
-                  <Badge
-                    variant={score >= 80 ? "emerald" : "rose"}
-                    className="font-mono text-xs shrink-0"
+            {Object.keys(user.quizScores).length === 0 ? (
+              <p className="text-xs text-foreground/50 leading-relaxed">
+                No quiz attempts yet.{" "}
+                {currentTrack && currentMod ? (
+                  <Link
+                    href={`/learn/${currentTrack.slug}/${currentMod.slug}/quiz`}
+                    className="text-mint font-semibold hover:underline"
                   >
-                    {score}%
-                  </Badge>
-                </motion.div>
-              );
-            })}
+                    Take your first quiz
+                  </Link>
+                ) : null}
+              </p>
+            ) : (
+              Object.entries(user.quizScores).map(([mId, score], i) => {
+                const mod = tracks.flatMap((t) => t.modules).find((m) => m.id === mId);
+                if (!mod) return null;
+                const modTrack = tracks.find((t) =>
+                  t.modules.some((m) => m.id === mId)
+                );
+                return (
+                  <motion.div
+                    key={mId}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.35 + i * 0.05 }}
+                    className="p-3 rounded-xl border border-border/70 bg-slate-50 dark:bg-ink-950/40 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="truncate pr-2">
+                      <p className="font-semibold text-foreground truncate">{mod.title}</p>
+                      <p className="text-[10px] text-foreground/45 font-mono">
+                        {modTrack ? `Track ${modTrack.trackNumber}` : "Track"}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={score >= 80 ? "emerald" : "rose"}
+                      className="font-mono text-xs shrink-0"
+                    >
+                      {score}%
+                    </Badge>
+                  </motion.div>
+                );
+              })
+            )}
           </div>
         </motion.div>
       </div>
@@ -620,7 +666,10 @@ export default function DashboardPage() {
             const trackCompleted = track.modules.filter((m) =>
               user.completedModuleIds.includes(m.id)
             ).length;
-            const trackPct = Math.round((trackCompleted / track.modules.length) * 100);
+            const trackPct =
+              track.modules.length > 0
+                ? Math.round((trackCompleted / track.modules.length) * 100)
+                : 0;
             const accentClasses = {
               mint:  { border: "hover:border-mint/50",    bg: "from-mint/5",    ring: "text-mint" },
               blue:  { border: "hover:border-track-1/50", bg: "from-track-1/5", ring: "text-track-1" },
@@ -648,7 +697,7 @@ export default function DashboardPage() {
                   <div className="space-y-4 relative z-10">
                     <div className="flex items-center justify-between">
                       <Badge variant={track.color} className="text-[10px] font-mono">
-                        Track 0{track.trackNumber}
+                        Track {track.trackNumber}
                       </Badge>
                       <span className="font-mono text-xs font-bold text-foreground/60">
                         {trackCompleted}/{track.modules.length}

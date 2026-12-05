@@ -16,9 +16,12 @@ import {
   Terminal,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useSession } from "next-auth/react";
 import { useToast } from "../ui/toast";
 import { api } from "@/lib/api/api-client";
-import { resetXP } from "@/lib/gamification/xp";
+import type { SessionIdentity } from "@/lib/api/api-client";
+import { resetXP, setXPUser } from "@/lib/gamification/xp";
+import { clearActivity } from "@/lib/gamification/activity";
 import type { Track } from "@/lib/contracts";
 
 interface CommandPaletteProps {
@@ -28,6 +31,7 @@ interface CommandPaletteProps {
 
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
+  const { data: session } = useSession();
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
 
@@ -236,33 +240,45 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 <span>Toggle Theme (Dark / Light)</span>
               </Command.Item>
 
-              <Command.Item
-                onSelect={() =>
-                  handleSelect(async () => {
-                    try {
-                      await api.resetProgress();
-                      // D5: XP stays client-side; resetting includes it.
-                      resetXP();
-                      showToast({
-                        title: "Progress Reset",
-                        description: "Server progress and local XP have been cleared.",
-                        type: "success",
-                      });
-                      router.refresh();
-                    } catch {
-                      showToast({
-                        title: "Reset failed",
-                        description: "The progress reset could not be completed. Please try again.",
-                        type: "error",
-                      });
-                    }
-                  })
-                }
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer transition-colors"
-              >
-                <RotateCcw className="w-4 h-4 text-rose-500" />
-                <span>Reset Progress</span>
-              </Command.Item>
+              {session?.user?.id && (
+                <Command.Item
+                  onSelect={() =>
+                    handleSelect(async () => {
+                      const identity: SessionIdentity = {
+                        id: session.user.id,
+                        name: session.user.name,
+                        email: session.user.email,
+                        image: session.user.image,
+                      };
+                      try {
+                        await api.resetProgress(identity);
+                        // D5: XP and recorded activity stay client-side, so a
+                        // full reset clears both for the active user only.
+                        setXPUser(identity.id);
+                        resetXP();
+                        clearActivity(identity.id);
+                        showToast({
+                          title: "Progress Reset",
+                          description:
+                            "Progress, streak activity and local XP have been cleared.",
+                          type: "success",
+                        });
+                        window.location.assign("/dashboard");
+                      } catch {
+                        showToast({
+                          title: "Reset failed",
+                          description: "The progress reset could not be completed. Please try again.",
+                          type: "error",
+                        });
+                      }
+                    })
+                  }
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4 text-rose-500" />
+                  <span>Reset Progress</span>
+                </Command.Item>
+              )}
             </Command.Group>
           </Command.List>
         </Command>
