@@ -236,7 +236,7 @@ export function ModuleReaderClient({
                   </p>
 
                   <div className="p-4 rounded-xl border border-border bg-slate-900 dark:bg-ink-950 font-mono text-xs text-mint space-y-1 shadow-sm">
-                    <p className="text-foreground/40">// Fiber Node Pointer Architecture</p>
+                    <p className="text-foreground/40">{"// Fiber Node Pointer Architecture"}</p>
                     <p>fiber.child       -&gt; points to first immediate child</p>
                     <p>fiber.sibling     -&gt; points to adjacent child node</p>
                     <p>fiber.return      -&gt; points to parent container</p>
