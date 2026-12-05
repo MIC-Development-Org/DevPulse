@@ -16,6 +16,12 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState<boolean>(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState<boolean>(false);
 
+  // Scroll to top on every route change so clicking the logo (or any nav link)
+  // always lands at the top of the new page instead of a stale scroll position.
+  React.useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
   return (
     // SessionProvider (Phase 2): exposes Auth.js session state to the navbar
     // and other client components via useSession.
