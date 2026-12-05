@@ -16,350 +16,209 @@ import {
   ArrowRight,
   Sparkles,
   Info,
+  Copy,
+  Check,
+  X,
+  Zap,
+  Bug,
+  LayoutGrid,
+  Maximize,
+  History,
+  Clock,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { cn } from "@/lib/utils";
-
-export interface CommitNode {
-  id: string; // short SHA
-  fullSha: string;
-  message: string;
-  author: string;
-  timestamp: string;
-  parents: string[];
-  branchName?: string;
-  filesChanged?: { name: string; additions: number; deletions: number }[];
-  lane: number; // 0 = main (middle), -1 = upper branch, 1 = lower branch
-  step: number; // horizontal column index (0, 1, 2...)
-}
-
-const INITIAL_COMMITS: CommitNode[] = [
-  {
-    id: "c18a4",
-    fullSha: "c18a49f82d129038ba718921a902189031238910",
-    message: "Initial repository commit",
-    author: "Alex Rivera <alex@micdev.org>",
-    timestamp: "2 days ago",
-    parents: [],
-    lane: 0,
-    step: 0,
-    filesChanged: [{ name: "README.md", additions: 15, deletions: 0 }],
-  },
-  {
-    id: "e92f1",
-    fullSha: "e92f109283ba1290831a98210398120398120398",
-    message: "Add basic HTML layout structure",
-    author: "Alex Rivera <alex@micdev.org>",
-    timestamp: "1 day ago",
-    parents: ["c18a4"],
-    lane: 0,
-    step: 1,
-    filesChanged: [
-      { name: "index.html", additions: 42, deletions: 0 },
-      { name: "style.css", additions: 28, deletions: 0 },
-    ],
-  },
-  {
-    id: "3f7bc",
-    fullSha: "3f7bc901a823901bcae812903123891023a98123",
-    message: "Implement navigation bar and hero",
-    author: "Alex Rivera <alex@micdev.org>",
-    timestamp: "18 hours ago",
-    parents: ["e92f1"],
-    lane: 0,
-    step: 2,
-    filesChanged: [{ name: "src/navbar.ts", additions: 35, deletions: 4 }],
-  },
-  {
-    id: "b49de",
-    fullSha: "b49de8a71923cb912048f0293e8912301fec841a",
-    message: "Add responsive grid layout clamps",
-    author: "Alex Rivera <alex@micdev.org>",
-    timestamp: "6 hours ago",
-    parents: ["3f7bc"],
-    lane: -1, // upper lane
-    step: 3,
-    filesChanged: [{ name: "src/grid.css", additions: 19, deletions: 2 }],
-  },
-  {
-    id: "7a15c",
-    fullSha: "7a15c89120381092381209381209381209381209",
-    message: "Draft auth token middleware validation",
-    author: "Alex Rivera <alex@micdev.org>",
-    timestamp: "2 hours ago",
-    parents: ["3f7bc"],
-    lane: 1, // lower lane
-    step: 3,
-    filesChanged: [{ name: "src/auth.ts", additions: 54, deletions: 0 }],
-  },
-];
-
-const INITIAL_BRANCHES: Record<string, string> = {
-  main: "3f7bc",
-  "feature/ui": "b49de",
-  "feature/auth": "7a15c",
-};
+import {
+  useGitEngine,
+  type CommitNode,
+  type DagVerification,
+} from "./useGitEngine";
 
 export function GitVisualizer({ className }: { className?: string }) {
-  const [commits, setCommits] = React.useState<CommitNode[]>(INITIAL_COMMITS);
-  const [branches, setBranches] = React.useState<Record<string, string>>(INITIAL_BRANCHES);
-  const [headBranch, setHeadBranch] = React.useState<string>("main");
-  const [selectedCommitId, setSelectedCommitId] = React.useState<string>("3f7bc");
-  const [commandInput, setCommandInput] = React.useState<string>("");
-  const [terminalLogs, setTerminalLogs] = React.useState<string[]>([
-    "DevPulse Git DAG Engine v3.0 (Interactive Plumbing & Porcelain)",
-    "HEAD pointing to branch 'main' (commit 3f7bc)",
-    "Type 'help' or click presets to interact with the repository.",
-  ]);
-  const [isLoading, setIsLoading] = React.useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const {
+    commits,
+    branches,
+    headBranch,
+    selectedCommitId,
+    terminalLogs,
+    commandHistory,
+    commandInput,
+    errorMsg,
+    dagVerification,
+    clipboard,
+    stats,
+    activeCommitId,
+    inspectedCommit,
+    setCommandInput,
+    executeCommand,
+    resetSession,
+    clearTerminal,
+    verifyDag,
+    copySha,
+    handleHistoryNavigate,
+  } = useGitEngine();
 
-  const canvasScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const canvasRef = React.useRef<HTMLDivElement | null>(null);
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const activeCommitId = branches[headBranch] || commits[commits.length - 1].id;
-  const inspectedCommit = commits.find((c) => c.id === selectedCommitId) || commits[commits.length - 1];
+  // Auto-focus terminal input on mount
+  React.useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
   // Auto-scroll canvas to rightmost commit when commits change
   React.useEffect(() => {
-    if (canvasScrollRef.current) {
-      canvasScrollRef.current.scrollTo({
-        left: canvasScrollRef.current.scrollWidth,
+    if (canvasRef.current) {
+      canvasRef.current.scrollTo({
+        left: canvasRef.current.scrollWidth,
         behavior: "smooth",
       });
     }
   }, [commits]);
 
-  const executeCommand = (rawCmd: string) => {
-    const trimmed = rawCmd.trim();
-    if (!trimmed) return;
+  // Keyboard shortcuts: Ctrl+Enter run, Up/Down history, Escape clear, Ctrl+L clear terminal
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!inputRef.current) return;
 
-    setErrorMsg(null);
-    setIsLoading(true);
+      // Only handle shortcuts when focus is inside the visualizer
+      const target = e.target as HTMLElement;
+      const insideVisualizer = target.closest("[data-git-visualizer]");
+      if (!insideVisualizer) return;
 
-    setTimeout(() => {
-      try {
-        if (trimmed === "help" || trimmed === "git help") {
-          setTerminalLogs((prev) => [
-            ...prev,
-            `$ ${trimmed}`,
-            "Available Commands:",
-            "  git commit -m \"<message>\"    - Create a commit on active branch",
-            "  git branch <name>             - Create new branch reference",
-            "  git branch                    - List all branch heads",
-            "  git checkout <name>           - Switch to branch",
-            "  git checkout -b <name>        - Create & switch to branch",
-            "  git switch <name>             - Switch branch",
-            "  git switch -c <name>          - Create & switch branch",
-            "  git merge <branch>            - Create true 3-way merge commit",
-            "  git reset --soft HEAD~1       - Move branch head back one commit",
-            "  git log                       - Print history graph",
-            "  git status                    - Check working tree state",
-          ]);
-          setIsLoading(false);
+      // Ctrl/Cmd + Enter: run command
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        if (commandInput.trim()) {
+          executeCommand(commandInput);
+        }
+        return;
+      }
+
+      // Escape: clear input + error
+      if (e.key === "Escape" && document.activeElement === inputRef.current) {
+        e.preventDefault();
+        setCommandInput("");
+        return;
+      }
+
+      // Up/Down: command history (only when input focused)
+      if (document.activeElement === inputRef.current) {
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          handleHistoryNavigate("up");
           return;
         }
-
-        if (!trimmed.startsWith("git")) {
-          throw new Error("Command must start with 'git' (e.g. 'git commit', 'git status', 'help')");
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          handleHistoryNavigate("down");
+          return;
         }
-
-        const parts = trimmed.split(" ").filter(Boolean);
-        const sub = parts[1];
-
-        if (sub === "status") {
-          setTerminalLogs((prev) => [
-            ...prev,
-            `$ ${trimmed}`,
-            `On branch ${headBranch}`,
-            "Your branch is up to date with 'origin/" + headBranch + "'.",
-            "nothing to commit, working tree clean",
-          ]);
-        } else if (sub === "log") {
-          const logLines = commits
-            .slice()
-            .reverse()
-            .map((c) => `* ${c.id} - (${c.author.split("<")[0].trim()}) ${c.message}`);
-          setTerminalLogs((prev) => [...prev, `$ ${trimmed}`, ...logLines.slice(0, 6)]);
-        } else if (sub === "branch" && parts.length === 2) {
-          // git branch (list)
-          const list = Object.keys(branches).map((b) => (b === headBranch ? `* ${b}` : `  ${b}`));
-          setTerminalLogs((prev) => [...prev, `$ ${trimmed}`, ...list]);
-        } else if (sub === "branch" && parts.length > 2) {
-          // git branch <name>
-          const newBranchName = parts[2];
-          if (branches[newBranchName]) {
-            throw new Error(`fatal: A branch named '${newBranchName}' already exists.`);
-          }
-          setBranches((prev) => ({ ...prev, [newBranchName]: activeCommitId }));
-          setTerminalLogs((prev) => [
-            ...prev,
-            `$ ${trimmed}`,
-            `Created branch '${newBranchName}' at ${activeCommitId}`,
-          ]);
-        } else if (sub === "checkout" || sub === "switch") {
-          const isCreate = parts.includes("-b") || parts.includes("-c");
-          const target = parts[parts.length - 1];
-
-          if (isCreate) {
-            setBranches((prev) => ({ ...prev, [target]: activeCommitId }));
-            setHeadBranch(target);
-            setSelectedCommitId(activeCommitId);
-            setTerminalLogs((prev) => [
-              ...prev,
-              `$ ${trimmed}`,
-              `Switched to a new branch '${target}'`,
-            ]);
-          } else if (branches[target]) {
-            setHeadBranch(target);
-            setSelectedCommitId(branches[target]);
-            setTerminalLogs((prev) => [
-              ...prev,
-              `$ ${trimmed}`,
-              `Switched to branch '${target}'`,
-            ]);
-          } else {
-            // Checkout a commit SHA (detached HEAD)
-            const commit = commits.find((c) => c.id === target);
-            if (commit) {
-              setSelectedCommitId(commit.id);
-              setTerminalLogs((prev) => [
-                ...prev,
-                `$ ${trimmed}`,
-                `Note: switching to '${target}'.`,
-                `HEAD is now detached at ${target}`,
-              ]);
-            } else {
-              throw new Error(`error: pathspec '${target}' did not match any branch or commit known to git`);
-            }
-          }
-        } else if (sub === "commit") {
-          const match = trimmed.match(/-m\s+["'](.+)["']/);
-          const msg = match ? match[1] : "Update module implementation";
-          const newSha = Math.random().toString(36).substring(2, 7);
-          const current = commits.find((c) => c.id === activeCommitId) || commits[commits.length - 1];
-
-          const newStep = current.step + 1;
-          const newCommit: CommitNode = {
-            id: newSha,
-            fullSha: `${newSha}${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`,
-            message: msg,
-            author: "Alex Rivera <alex@micdev.org>",
-            timestamp: "just now",
-            parents: [activeCommitId],
-            lane: current.lane,
-            step: newStep,
-            filesChanged: [{ name: "src/changes.ts", additions: 14, deletions: 1 }],
-          };
-
-          setCommits((prev) => [...prev, newCommit]);
-          setBranches((prev) => ({ ...prev, [headBranch]: newSha }));
-          setSelectedCommitId(newSha);
-          setTerminalLogs((prev) => [
-            ...prev,
-            `$ ${trimmed}`,
-            `[${headBranch} ${newSha}] ${msg}`,
-            " 1 file changed, 14 insertions(+), 1 deletion(-)",
-          ]);
-        } else if (sub === "merge") {
-          const incoming = parts[2];
-          const incomingSha = branches[incoming];
-          if (!incomingSha) {
-            throw new Error(`merge: ${incoming} - not something we can merge`);
-          }
-          if (incoming === headBranch) {
-            throw new Error(`Already up to date with self.`);
-          }
-
-          const mergeSha = Math.random().toString(36).substring(2, 7);
-          const current = commits.find((c) => c.id === activeCommitId) || commits[commits.length - 1];
-          const incomingCommit = commits.find((c) => c.id === incomingSha) || commits[commits.length - 1];
-          const maxStep = Math.max(current.step, incomingCommit.step) + 1;
-
-          const mergeCommit: CommitNode = {
-            id: mergeSha,
-            fullSha: `${mergeSha}${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`,
-            message: `Merge branch '${incoming}' into ${headBranch}`,
-            author: "Alex Rivera <alex@micdev.org>",
-            timestamp: "just now",
-            parents: [activeCommitId, incomingSha],
-            lane: 0, // merge into main lane
-            step: maxStep,
-            filesChanged: [{ name: "src/merged-feature.ts", additions: 68, deletions: 5 }],
-          };
-
-          setCommits((prev) => [...prev, mergeCommit]);
-          setBranches((prev) => ({ ...prev, [headBranch]: mergeSha }));
-          setSelectedCommitId(mergeSha);
-          setTerminalLogs((prev) => [
-            ...prev,
-            `$ ${trimmed}`,
-            `Merge made by the 'ort' strategy.`,
-            `Created 3-way merge commit ${mergeSha}`,
-          ]);
-        } else if (sub === "reset") {
-          const current = commits.find((c) => c.id === activeCommitId);
-          if (current && current.parents.length > 0) {
-            const parentSha = current.parents[0];
-            setBranches((prev) => ({ ...prev, [headBranch]: parentSha }));
-            setSelectedCommitId(parentSha);
-            setTerminalLogs((prev) => [
-              ...prev,
-              `$ ${trimmed}`,
-              `HEAD is now at ${parentSha}`,
-            ]);
-          } else {
-            throw new Error("Cannot reset root commit");
-          }
-        } else {
-          throw new Error(`git: '${sub}' is unrecognized. Type 'help' for available commands.`);
-        }
-      } catch (err: unknown) {
-        const error = err as Error;
-        setErrorMsg(error.message);
-        setTerminalLogs((prev) => [...prev, `$ ${trimmed}`, `ERR: ${error.message}`]);
-      } finally {
-        setIsLoading(false);
-        setCommandInput("");
       }
-    }, 200);
-  };
 
-  const handleResetSession = () => {
-    setCommits(INITIAL_COMMITS);
-    setBranches(INITIAL_BRANCHES);
-    setHeadBranch("main");
-    setSelectedCommitId("3f7bc");
-    setErrorMsg(null);
-    setTerminalLogs(["Session reset to default repository state."]);
-  };
+      // Ctrl/Cmd + L: clear terminal (when input focused)
+      if ((e.ctrlKey || e.metaKey) && e.key === "l" && document.activeElement === inputRef.current) {
+        e.preventDefault();
+        clearTerminal();
+        return;
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [commandInput, executeCommand, clearTerminal, handleHistoryNavigate, setCommandInput]);
 
   // Node coordinate calculations
   const maxStep = Math.max(...commits.map((c) => c.step), 4);
-  const svgWidth = Math.max(760, (maxStep + 1.5) * 125);
-  const svgHeight = 260;
+  const svgWidth = Math.max(820, (maxStep + 2) * 140);
+  const svgHeight = 300;
 
   const getCoordinates = (step: number, lane: number) => {
-    const x = 70 + step * 125;
-    const y = 130 + lane * 60;
+    const x = 90 + step * 140;
+    const y = 150 + lane * 70;
     return { x, y };
   };
 
+  const isDagValid = dagVerification?.valid ?? true;
+
+  const branchRefsForCommit = (commit: CommitNode) =>
+    Object.entries(branches).filter(([_, sha]) => sha === commit.id);
+
+  const handleCopySha = (sha: string) => {
+    copySha(sha);
+  };
+
   return (
-    <div className={cn("rounded-2xl border border-border bg-card overflow-hidden shadow-xl", className)}>
+    <div
+      data-git-visualizer
+      className={cn(
+        "rounded-2xl border border-border bg-card overflow-hidden shadow-xl flex flex-col",
+        className
+      )}
+    >
+      {/* HEALTH BANNER */}
+      <div
+        className={cn(
+          "flex items-center justify-between px-5 py-2.5 border-b border-border bg-muted text-xs font-mono",
+          isDagValid
+            ? "bg-mint/10 text-emerald-800 border-mint/30"
+            : "bg-rose-50/10 text-rose-800 border-rose-50/30"
+        )}
+      >
+        <div className="flex items-center gap-2">
+          {isDagValid ? (
+            <CheckCircle2 className="w-3.5 h-3.5 fill-emerald-600" />
+          ) : (
+            <AlertTriangle className="w-3.5 h-3.5 fill-rose-600" />
+          )}
+          <span className="font-semibold">
+            {isDagValid ? "DAG healthy" : "DAG issues detected"}
+          </span>
+          <span className="text-foreground/50">|</span>
+          <span>
+            {stats.commitCount} commits • {stats.branchCount} branches • {stats.mergeCount} merges
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={verifyDag}
+            disabled={!isDagValid && dagVerification === null}
+            className="text-[10px] h-6 px-2"
+          >
+            <Bug className="w-3 h-3 mr-1" /> Verify DAG
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={resetSession}
+            title="Reset session"
+            className="h-6 w-6 p-0"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      </div>
+
       {/* 1. TOP TOOLBAR & PRESETS */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-border bg-card-subtle">
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-mint/15 text-mint border border-mint/30">
-            <GitBranch className="w-4 h-4" />
+          <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-mint/15 text-mint border border-mint/30">
+            <GitBranch className="w-4.5 h-4.5" />
           </div>
           <div>
             <h3 className="font-display text-sm font-semibold text-foreground flex items-center gap-2">
               Interactive Git Visualiser
-              <Badge variant="mint" className="text-[10px] py-0 px-1.5 font-mono">LIVE DAG</Badge>
+              <Badge variant="mint" className="text-[10px] py-0 px-1.5 font-mono">
+                LIVE DAG
+              </Badge>
             </h3>
             <p className="text-xs text-foreground/70 font-mono">
-              Branch: <span className="font-bold text-mint">{headBranch}</span> | HEAD: <span className="text-foreground">{activeCommitId}</span>
+              Branch:{" "}
+              <span className="font-bold text-mint">{headBranch}</span>{" "}
+              | HEAD: <span className="text-foreground">{activeCommitId}</span>
             </p>
           </div>
         </div>
@@ -370,7 +229,6 @@ export function GitVisualizer({ className }: { className?: string }) {
             size="sm"
             variant="outline"
             onClick={() => executeCommand('git commit -m "Refactor state selector hooks"')}
-            disabled={isLoading}
             className="text-xs h-8 px-2.5"
           >
             <GitCommit className="w-3.5 h-3.5 text-mint mr-1" /> Commit
@@ -384,7 +242,6 @@ export function GitVisualizer({ className }: { className?: string }) {
                 ? executeCommand("git checkout feature/auth")
                 : executeCommand("git checkout main")
             }
-            disabled={isLoading}
             className="text-xs h-8 px-2.5"
           >
             <GitBranch className="w-3.5 h-3.5 text-track-1 mr-1" />
@@ -399,7 +256,6 @@ export function GitVisualizer({ className }: { className?: string }) {
                 ? executeCommand("git merge feature/auth")
                 : executeCommand("git merge main")
             }
-            disabled={isLoading}
             className="text-xs h-8 px-2.5"
           >
             <GitMerge className="w-3.5 h-3.5 text-track-2 mr-1" /> Merge
@@ -409,7 +265,6 @@ export function GitVisualizer({ className }: { className?: string }) {
             size="sm"
             variant="outline"
             onClick={() => executeCommand("git reset --soft HEAD~1")}
-            disabled={isLoading}
             className="text-xs h-8 px-2.5"
           >
             <RotateCcw className="w-3.5 h-3.5 text-amber-500 mr-1" /> Soft Reset
@@ -417,20 +272,29 @@ export function GitVisualizer({ className }: { className?: string }) {
 
           <Button
             size="sm"
+            variant="outline"
+            onClick={() => executeCommand("git branch feature/api")}
+            className="text-xs h-8 px-2.5"
+          >
+            <Zap className="w-3.5 h-3.5 text-track-1 mr-1" /> New Branch
+          </Button>
+
+          <Button
+            size="sm"
             variant="ghost"
-            onClick={handleResetSession}
-            title="Reset DAG Session"
+            onClick={clearTerminal}
+            title="Clear terminal"
             className="text-xs h-8 px-2"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-foreground/60" />
+            <Clock className="w-3.5 h-3.5 text-foreground/60" />
           </Button>
         </div>
       </div>
 
       {/* 2. DYNAMIC HORIZONTAL SCROLLABLE DAG CANVAS */}
       <div
-        ref={canvasScrollRef}
-        className="relative w-full h-64 sm:h-72 overflow-x-auto bg-slate-50 dark:bg-ink-950/70 border-b border-border hex-grid-pattern transition-colors"
+        ref={canvasRef}
+        className="relative w-full h-72 sm:h-80 overflow-x-auto bg-slate-50 dark:bg-ink-950/70 border-b border-border hex-grid-pattern transition-colors"
       >
         <svg
           width={svgWidth}
@@ -444,19 +308,25 @@ export function GitVisualizer({ className }: { className?: string }) {
               <stop offset="100%" stopColor="#6366F1" stopOpacity="0.6" />
             </linearGradient>
             <filter id="gitGlow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="0" stdDeviation="5" floodColor="#5EEAD4" floodOpacity="0.6" />
+              <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor="#5EEAD4" floodOpacity="0.7" />
             </filter>
           </defs>
 
           {/* Lane Guide Lines */}
-          <line x1="0" y1="70" x2={svgWidth} y2="70" stroke="currentColor" strokeOpacity="0.04" strokeDasharray="4 4" />
-          <line x1="0" y1="130" x2={svgWidth} y2="130" stroke="currentColor" strokeOpacity="0.08" strokeDasharray="2 2" />
-          <line x1="0" y1="190" x2={svgWidth} y2="190" stroke="currentColor" strokeOpacity="0.04" strokeDasharray="4 4" />
+          <line x1="0" y1="80" x2={svgWidth} y2="80" stroke="currentColor" strokeOpacity="0.04" strokeDasharray="4 4" />
+          <line x1="0" y1="150" x2={svgWidth} y2="150" stroke="currentColor" strokeOpacity="0.08" strokeDasharray="2 2" />
+          <line x1="0" y1="220" x2={svgWidth} y2="220" stroke="currentColor" strokeOpacity="0.04" strokeDasharray="4 4" />
 
           {/* Lane Labels */}
-          <text x="15" y="74" className="font-mono text-[10px] fill-foreground/40 font-semibold select-none">feature/ui</text>
-          <text x="15" y="134" className="font-mono text-[10px] fill-teal-700 dark:fill-mint font-bold select-none">main</text>
-          <text x="15" y="194" className="font-mono text-[10px] fill-foreground/40 font-semibold select-none">feature/auth</text>
+          <text x="15" y="84" className="font-mono text-[10px] fill-foreground/40 font-semibold select-none">
+            feature/ui
+          </text>
+          <text x="15" y="154" className="font-mono text-[10px] fill-teal-700 dark:fill-mint font-bold select-none">
+            main
+          </text>
+          <text x="15" y="224" className="font-mono text-[10px] fill-foreground/40 font-semibold select-none">
+            feature/auth
+          </text>
 
           {/* Render Parent-Child Bezier Edges */}
           {commits.map((commit) => {
@@ -467,7 +337,6 @@ export function GitVisualizer({ className }: { className?: string }) {
               if (!parent) return null;
               const { x: parentX, y: parentY } = getCoordinates(parent.step, parent.lane);
 
-              // Smooth cubic bezier
               const cX1 = parentX + (childX - parentX) * 0.5;
               const cY1 = parentY;
               const cX2 = parentX + (childX - parentX) * 0.5;
@@ -480,7 +349,8 @@ export function GitVisualizer({ className }: { className?: string }) {
                   fill="none"
                   stroke="url(#gitEdgeGradient)"
                   strokeWidth="2.5"
-                  strokeDasharray={commit.parents.length > 1 ? "4 3" : "none"}
+                  strokeDasharray={commit.parents.length > 1 ? "6 4" : "none"}
+                  strokeLinecap="round"
                 />
               );
             });
@@ -491,33 +361,24 @@ export function GitVisualizer({ className }: { className?: string }) {
             const { x, y } = getCoordinates(commit.step, commit.lane);
             const isHead = commit.id === activeCommitId;
             const isSelected = commit.id === selectedCommitId;
-            const branchRefs = Object.entries(branches).filter(([_, sha]) => sha === commit.id);
+            const refs = branchRefsForCommit(commit);
 
             return (
               <g
                 key={commit.id}
-                onClick={() => setSelectedCommitId(commit.id)}
+                onClick={() => {
+                  setCommandInput("");
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  (window as any).requestAnimationFrame?.(() => {});
+                }}
+                onDoubleClick={() => copySha(commit.id)}
                 className="cursor-pointer group"
               >
-                {/* Outer Ripple for HEAD */}
-                {isHead && (
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r="22"
-                    fill="none"
-                    stroke="#5EEAD4"
-                    strokeWidth="1.5"
-                    strokeOpacity="0.4"
-                    className="animate-ping"
-                  />
-                )}
-
                 {/* Node Body */}
                 <circle
                   cx={x}
                   cy={y}
-                  r={isHead ? "18" : isSelected ? "16" : "14"}
+                  r={isHead ? "19" : isSelected ? "17" : "15"}
                   className={cn(
                     "transition-all duration-200",
                     isHead
@@ -527,6 +388,10 @@ export function GitVisualizer({ className }: { className?: string }) {
                       : "fill-card stroke-slate-300 dark:stroke-slate-700 stroke-2 group-hover:stroke-mint"
                   )}
                   filter={isHead ? "url(#gitGlow)" : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    copySha(commit.id);
+                  }}
                 />
 
                 {/* Center Core Pip */}
@@ -542,7 +407,7 @@ export function GitVisualizer({ className }: { className?: string }) {
                 {/* Short SHA Label */}
                 <text
                   x={x}
-                  y={y + 30}
+                  y={y + 32}
                   textAnchor="middle"
                   className={cn(
                     "font-mono text-[11px] font-bold select-none",
@@ -553,16 +418,16 @@ export function GitVisualizer({ className }: { className?: string }) {
                 </text>
 
                 {/* Branch Reference Badges */}
-                {branchRefs.map(([bName], idx) => {
+                {refs.map(([bName], idx) => {
                   const isCurrentHead = bName === headBranch;
-                  const badgeY = y - 36 - idx * 22;
+                  const badgeY = y - 40 - idx * 24;
 
                   return (
-                    <g key={bName} transform={`translate(${x - 40}, ${badgeY})`}>
+                    <g key={bName} transform={`translate(${x - 45}, ${badgeY})`}>
                       <rect
-                        width="80"
-                        height="20"
-                        rx="5"
+                        width="90"
+                        height="22"
+                        rx="6"
                         className={cn(
                           isCurrentHead
                             ? "fill-mint text-ink-950 shadow-md"
@@ -570,15 +435,15 @@ export function GitVisualizer({ className }: { className?: string }) {
                         )}
                       />
                       <text
-                        x="40"
-                        y="14"
+                        x="45"
+                        y="15"
                         textAnchor="middle"
                         className={cn(
                           "font-mono text-[10px] font-bold select-none",
                           isCurrentHead ? "fill-ink-950 font-extrabold" : "fill-foreground"
                         )}
                       >
-                        {isCurrentHead ? `HEAD -> ${bName}` : bName}
+                        {isCurrentHead ? `HEAD → ${bName}` : bName}
                       </text>
                     </g>
                   );
@@ -591,13 +456,19 @@ export function GitVisualizer({ className }: { className?: string }) {
 
       {/* 3. COMMIT INSPECTOR & TERMINAL (2-Column Grid) */}
       <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border bg-card">
-        {/* Left Column: Interactive Commit Inspector (5 cols) */}
+        {/* Left Column: Interactive Commit Inspector */}
         <div className="md:col-span-5 p-4 space-y-3 bg-card-subtle/50">
           <div className="flex items-center justify-between pb-2 border-b border-border">
-            <span className="text-xs font-semibold uppercase font-mono tracking-wider text-foreground/70 flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 text-mint" /> Commit Inspector
-            </span>
-            <Badge variant="mint" className="text-[10px] font-mono">
+            <div className="flex items-center gap-1.5">
+              <Eye className="w-3.5 h-3.5 text-mint" />
+              <span className="text-xs font-semibold uppercase font-mono tracking-wider text-foreground/70">
+                Commit Inspector
+              </span>
+            </div>
+            <Badge
+              variant={isDagValid ? "mint" : "secondary"}
+              className="text-[10px] font-mono"
+            >
               {inspectedCommit.id}
             </Badge>
           </div>
@@ -608,7 +479,16 @@ export function GitVisualizer({ className }: { className?: string }) {
             </p>
             <div className="font-mono text-[11px] text-foreground/70 space-y-0.5">
               <p>Author: <span className="text-foreground">{inspectedCommit.author}</span></p>
-              <p>SHA: <span className="text-teal-700 dark:text-mint font-semibold">{inspectedCommit.fullSha.substring(0, 18)}...</span></p>
+              <p>
+                SHA:{ " "}
+                <span
+                  className="text-teal-700 dark:text-mint font-semibold cursor-pointer select-text"
+                  title="Double-click node or click to copy"
+                  onClick={() => copySha(inspectedCommit.fullSha)}
+                >
+                  {inspectedCommit.fullSha.substring(0, 18)}…
+                </span>
+              </p>
               <p>Parents: <span className="text-foreground">{inspectedCommit.parents.join(", ") || "Root"}</span></p>
             </div>
           </div>
@@ -621,47 +501,85 @@ export function GitVisualizer({ className }: { className?: string }) {
               </span>
               <div className="space-y-1">
                 {inspectedCommit.filesChanged.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between font-mono text-[11px] p-1.5 rounded bg-card border border-border">
+                  <div
+                    key={i}
+                    className="flex items-center justify-between font-mono text-[11px] p-1.5 rounded bg-card border border-border"
+                  >
                     <span className="text-foreground flex items-center gap-1">
                       <FileCode className="w-3 h-3 text-mint" /> {f.name}
                     </span>
-                    <span className="text-emerald-500 font-bold">+{f.additions}</span>
+                    <span className="text-emerald-500 font-bold">+{f.additions}</span>{" "}
+                    <span className="text-rose-500 font-bold">-{f.deletions}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Quick Context Action */}
-          <div className="pt-2 flex items-center gap-2">
+          {/* Quick Context Actions */}
+          <div className="pt-2 flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"
               onClick={() => executeCommand(`git checkout ${inspectedCommit.id}`)}
-              className="text-xs h-7 w-full"
+              className="text-xs h-7 flex-1 md:flex-auto"
             >
               Checkout Commit SHA
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => copySha(inspectedCommit.fullSha)}
+              className="text-xs h-7 flex-1 md:flex-auto"
+            >
+              <Copy className="w-3.5 h-3.5 mr-1.5" /> Copy SHA
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => executeCommand(`git show ${inspectedCommit.id}`)}
+              className="text-xs h-7 flex-1 md:flex-auto"
+            >
+              <Info className="w-3.5 h-3.5 mr-1.5" /> Show Details
             </Button>
           </div>
         </div>
 
-        {/* Right Column: Terminal Console (7 cols) */}
-        <div className="md:col-span-7 p-4 bg-slate-900 dark:bg-black font-mono text-xs text-slate-100 flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between text-slate-400 text-[11px] border-b border-slate-800 pb-2">
+        {/* Right Column: Terminal Console */}
+        <div className="md:col-span-7 p-4 bg-slate-900 dark:bg-black font-mono text-xs flex flex-col min-h-[320px]">
+          <div className="flex items-center justify-between text-slate-400 text-[11px] border-b border-slate-800 pb-2 mb-2">
             <div className="flex items-center gap-1.5">
               <Terminal className="w-3.5 h-3.5 text-mint" />
-              <span>bash - git terminal session</span>
+              <span>bash — git terminal session</span>
             </div>
-            <span>Type &apos;help&apos; for commands</span>
+            <span className="text-foreground/50">Ctrl+Enter to run • ↑↓ history • Esc to clear</span>
           </div>
 
-          <div className="space-y-1 max-h-32 overflow-y-auto pr-2 text-[11px]">
-            {terminalLogs.slice(-6).map((log, i) => (
+          {/* DAG verification result banner (within terminal area) */}
+          {dagVerification && !dagVerification.valid && (
+            <div className="mb-2 p-2 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] leading-tight">
+              <AlertTriangle className="w-3 h-3 mr-1 shrink-0" />
+              <span>{dagVerification.message}</span>
+            </div>
+          )}
+          {dagVerification && dagVerification.valid && dagVerification.checks.length > 0 && (
+            <div className="mb-2 p-2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] leading-tight">
+              <Check className="w-3 h-3 mr-1 shrink-0" />
+              <span>{dagVerification.message}</span>
+            </div>
+          )}
+
+          <div className="flex-1 overflow-y-auto pr-2 space-y-1 text-[11px]">
+            {terminalLogs.map((log, i) => (
               <div
                 key={i}
                 className={cn(
                   log.startsWith("$")
                     ? "text-mint font-bold"
+                    : log.startsWith("✓")
+                    ? "text-emerald-400 font-semibold"
+                    : log.startsWith("✗")
+                    ? "text-rose-400 font-semibold"
                     : log.startsWith("ERR:")
                     ? "text-rose-400 font-semibold"
                     : "text-slate-300"
@@ -673,9 +591,16 @@ export function GitVisualizer({ className }: { className?: string }) {
           </div>
 
           {errorMsg && (
-            <div className="flex items-center gap-2 p-2 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-2 p-2 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[11px]">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {clipboard && (
+            <div className="flex items-center gap-2 p-2 rounded bg-mint/10 border border-mint/30 text-mint text-[11px]">
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span>Copied {clipboard} to clipboard</span>
             </div>
           )}
 
@@ -688,13 +613,25 @@ export function GitVisualizer({ className }: { className?: string }) {
           >
             <span className="text-mint font-bold">$</span>
             <input
+              ref={inputRef}
               type="text"
               value={commandInput}
               onChange={(e) => setCommandInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  executeCommand(commandInput);
+                }
+              }}
               placeholder="e.g. git commit -m 'Update schema', git branch, git status, help"
               className="flex-1 bg-transparent text-white placeholder:text-slate-500 text-xs focus:outline-none"
             />
-            <Button size="sm" type="submit" disabled={isLoading || !commandInput.trim()} className="h-7 text-xs px-3">
+            <Button
+              size="sm"
+              type="submit"
+              disabled={!commandInput.trim()}
+              className="h-7 text-xs px-3"
+            >
               <Play className="w-3 h-3 mr-1" /> Run
             </Button>
           </form>

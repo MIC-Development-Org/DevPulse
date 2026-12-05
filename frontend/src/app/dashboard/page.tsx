@@ -117,12 +117,13 @@ const heatLevels = [
 ];
 
 // ─── Leaderboard entry ────────────────────────────────────────────────────────
-const MOCK_LEADERBOARD = [
-  { rank: 1, name: "Alex Rivera",   xp: 4820, level: 6, isYou: true  },
-  { rank: 2, name: "Priya S.",      xp: 4210, level: 6, isYou: false },
-  { rank: 3, name: "Marcus T.",     xp: 3780, level: 5, isYou: false },
-  { rank: 4, name: "Laila M.",      xp: 3410, level: 5, isYou: false },
-  { rank: 5, name: "Jin W.",        xp: 2990, level: 4, isYou: false },
+// NOTE: The "You" entry is injected dynamically from the real signed-in user
+// (see render below). These cohort peers are static reference entries only.
+const MOCK_LEADERBOARD_PEERS = [
+  { rank: 2, name: "Priya S.",      xp: 4210, level: 6 },
+  { rank: 3, name: "Marcus T.",     xp: 3780, level: 5 },
+  { rank: 4, name: "Laila M.",      xp: 3410, level: 5 },
+  { rank: 5, name: "Jin W.",        xp: 2990, level: 4 },
 ];
 
 // ─── Daily Mission ─────────────────────────────────────────────────────────
@@ -508,18 +509,37 @@ export default function DashboardPage() {
             <h3 className="font-display text-sm font-semibold text-foreground">Cohort Leaderboard</h3>
           </div>
           <div className="space-y-2">
-            {MOCK_LEADERBOARD.map((entry, i) => (
+            {/* "You" entry — real signed-in user name, never a hardcoded default */}
+            {user && (
+              <motion.div
+                key="you"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.3 }}
+                className="flex items-center gap-3 p-2.5 rounded-xl border border-mint/25 bg-mint/5"
+              >
+                <span className="w-5 text-center font-mono text-xs font-bold shrink-0 text-track-2">
+                  1
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold truncate text-mint">
+                    You ({user.name})
+                  </p>
+                  <p className="text-[10px] font-mono text-foreground/40">Level {xpState?.level ?? 1}</p>
+                </div>
+                <span className="text-[11px] font-mono font-bold text-foreground/70 shrink-0">
+                  {xpState?.totalXP.toLocaleString() ?? "0"} XP
+                </span>
+              </motion.div>
+            )}
+            {/* Cohort peers — static reference entries only */}
+            {MOCK_LEADERBOARD_PEERS.map((entry, i) => (
               <motion.div
                 key={entry.name}
                 initial={{ opacity: 0, x: 8 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 + i * 0.06 }}
-                className={cn(
-                  "flex items-center gap-3 p-2.5 rounded-xl transition-colors",
-                  entry.isYou
-                    ? "border border-mint/25 bg-mint/5"
-                    : "border border-transparent hover:bg-slate-50 dark:hover:bg-ink-950/40"
-                )}
+                transition={{ delay: 0.35 + (i + 1) * 0.06 }}
+                className="flex items-center gap-3 p-2.5 rounded-xl border border-transparent hover:bg-slate-50 dark:hover:bg-ink-950/40"
               >
                 <span className={cn(
                   "w-5 text-center font-mono text-xs font-bold shrink-0",
@@ -528,11 +548,8 @@ export default function DashboardPage() {
                   {entry.rank}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <p className={cn(
-                    "text-xs font-semibold truncate",
-                    entry.isYou ? "text-mint" : "text-foreground"
-                  )}>
-                    {entry.isYou ? "You" : entry.name}
+                  <p className="text-xs font-semibold truncate text-foreground">
+                    {entry.name}
                   </p>
                   <p className="text-[10px] font-mono text-foreground/40">Level {entry.level}</p>
                 </div>

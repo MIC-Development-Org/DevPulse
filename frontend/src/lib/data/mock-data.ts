@@ -135,9 +135,9 @@ export const CERTIFICATES: CertificateResource[] = [
 
 export const MOCK_USER: UserProfile = {
   id: "user-devpulse-001",
-  name: "Alex Rivera",
-  username: "arivera_dev",
-  email: "alex.rivera@micdev.org",
+  name: "Demo User",
+  username: "demo_user",
+  email: "demo@micdev.org",
   avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
   streakDays: 14,
   completedModuleIds: ["mod-0-1", "mod-0-2", "mod-0-3", "mod-0-4"],

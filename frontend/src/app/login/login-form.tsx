@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { signIn } from "next-auth/react";
 import { Logo } from "@/components/brand/logo";
@@ -12,6 +13,7 @@ import { ArrowRight, Github, Lock, Mail } from "lucide-react";
 
 export function LoginForm() {
   const { showToast } = useToast();
+  const router = useRouter();
   const [email, setEmail] = React.useState<string>("");
   const [password, setPassword] = React.useState<string>("");
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
@@ -62,10 +64,9 @@ export function LoginForm() {
         description: "Successfully authenticated.",
         type: "success",
       });
-      // Full navigation: remounts ClientShell so SessionProvider fetches the
-      // freshly created session (client-side push would keep a stale null
-      // session in the cached provider state).
-      window.location.assign("/dashboard");
+      // Client-side navigation (no full page reload) so the session cookie
+      // set by /api/auth/credentials is picked up immediately by ClientShell.
+      router.push("/dashboard");
     } catch {
       showToast({
         title: "Sign in failed",
