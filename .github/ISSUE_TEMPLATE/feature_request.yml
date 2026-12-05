@@ -1,0 +1,66 @@
+name: Feature request
+description: Suggest a curriculum, product, or engineering improvement for DevPulse
+title: "feat: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Explain the learner problem first, then the proposed change. Read [CONTRIBUTING.md](https://github.com/MIC-Development-Org/DevPulse/blob/main/CONTRIBUTING.md) for ownership and workflow.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What is difficult, missing, or unclear for learners or contributors?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired behavior, content, or architecture. Note affected tracks or modules.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - Web Foundations curriculum
+        - Full-Stack Systems curriculum
+        - Blockchain and Web3 curriculum
+        - Reader, notes, or code blocks
+        - Quiz engine or assessment design
+        - Interactive simulation
+        - Certifications directory
+        - Gamification or dashboard
+        - Accessibility, design system, or motion
+        - API contracts or data layer
+        - Developer experience or tooling
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, references, sources, or acceptance criteria.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues for this idea.
+          required: true
+        - label: This proposal does not require committing secrets or personal data.
+          required: true
+        - label: I am willing to help implement or review this change.
+          required: false

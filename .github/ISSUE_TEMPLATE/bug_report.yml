@@ -1,0 +1,89 @@
+name: Bug report
+description: Report a reproducible problem with DevPulse
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Remove credentials and personal data from logs before submitting.
+        For security vulnerabilities, follow [SECURITY.md](https://github.com/MIC-Development-Org/DevPulse/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `npm run dev` in `frontend/`
+        2. Open /learn/...
+        3. Click ...
+        4. See ...
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Landing page, navigation, or theme
+        - Curriculum content or module reader
+        - Quiz player, scoring, or progress
+        - Interactive Git visualizer
+        - Certifications directory
+        - Dashboard, profile, or gamification
+        - API routes or Zod contracts
+        - Accessibility or responsive layout
+        - Build, lint, or tests
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: "e.g. Chrome 131, Firefox 133, Safari 18"
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "e.g. 20.11.1 (run `node --version`)"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Paste terminal output or attach screenshots. Do not include secrets.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues before opening this report.
+          required: true
+        - label: I reproduced the problem on the latest `main` branch.
+          required: true
+        - label: I removed credentials and personal data from this report.
+          required: true

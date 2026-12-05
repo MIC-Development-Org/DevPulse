@@ -4,8 +4,9 @@ import path from "path";
 export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts"],
-    environment: "node",
+    environment: "jsdom",
     globals: true,
+    setupFiles: "./tests/setup.ts",
   },
   resolve: {
     alias: {

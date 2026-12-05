@@ -114,9 +114,9 @@ export function SignupForm() {
         description: "Welcome to DevPulse.",
         type: "success",
       });
-      // Full navigation so ClientShell's SessionProvider mounts fresh and
-      // picks up the brand-new session (see login-form for the same fix).
-      window.location.assign("/dashboard");
+      // Client-side navigation (no full page reload) so the session cookie
+      // set by /api/auth/credentials is picked up immediately by ClientShell.
+      router.push("/dashboard");
     } catch {
       showToast({
         title: "Registration failed",
