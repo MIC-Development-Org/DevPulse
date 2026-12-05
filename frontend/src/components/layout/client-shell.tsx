@@ -16,6 +16,18 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState<boolean>(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = React.useState<boolean>(false);
 
+  // Scroll to top on every route change so clicking the logo (or any nav link)
+  // always lands at the top of the new page instead of a stale scroll position.
+  // Temporarily disable global `scroll-behavior: smooth` so the reset is
+  // immediate and cannot race Next.js's own post-navigation scroll handling.
+  React.useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    root.style.scrollBehavior = previous;
+  }, [pathname]);
+
   return (
     // SessionProvider (Phase 2): exposes Auth.js session state to the navbar
     // and other client components via useSession.

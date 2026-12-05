@@ -24,6 +24,7 @@ export function Logo({ className, size = "md", withBadge = true }: LogoProps) {
   return (
     <Link
       href="/"
+      onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "auto" })}
       aria-label="DevPulse Homepage"
       className={cn(
         "group inline-flex items-center gap-2.5 font-display font-bold tracking-tight select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint rounded-lg px-1 py-0.5",

@@ -25,24 +25,17 @@ describe("Quiz Scoring Engine & Server-Side Evaluation (M3 Contract)", () => {
   });
 
   it("evaluates a passing quiz attempt and unlocks the next module", async () => {
-    // Submit all correct answers for module 0.5 (indices are 0 in mock bank)
-    const submission = {
-      moduleId: "mod-0-5",
-      answers: {
-        "q-05-1": 0,
-        "q-05-2": 0,
-        "q-05-3": 0,
-        "q-05-4": 0,
-        "q-05-5": 0,
-        "q-05-6": 0,
-        "q-05-7": 0,
-        "q-05-8": 0,
-      },
-    };
+    // Answer the FULL authored bank correctly. The backend grades against the
+    // whole bank, not just the submitted answers, so a partial submission can
+    // never score 100%.
+    const answers = Object.fromEntries(
+      gitBank!.map((question) => [question.id, question.correctOptionIndex])
+    );
 
-    const result = await api.submitQuiz(submission);
+    const result = await api.submitQuiz({ moduleId: "mod-0-5", answers });
 
-    expect(result.score).toBe(8);
+    expect(result.score).toBe(gitBank!.length);
+    expect(result.totalQuestions).toBe(gitBank!.length);
     expect(result.percentage).toBe(100);
     expect(result.passed).toBe(true);
     expect(result.unlockedNextModuleId).toBe("mod-0-6");
@@ -51,28 +44,25 @@ describe("Quiz Scoring Engine & Server-Side Evaluation (M3 Contract)", () => {
   });
 
   it("evaluates a failing attempt, generates missed topics and does not unlock", async () => {
-    // Submit wrong answers (indices 1 instead of 0)
-    const submission = {
-      moduleId: "mod-0-5",
-      answers: {
-        "q-05-1": 1,
-        "q-05-2": 1,
-        "q-05-3": 1,
-        "q-05-4": 1,
-        "q-05-5": 0,
-        "q-05-6": 0,
-        "q-05-7": 1,
-        "q-05-8": 1,
-      },
-    };
+    // Exactly two correct answers out of the full authored bank. The
+    // percentage must use the bank length as its denominator.
+    const answers = Object.fromEntries(
+      gitBank!.map((question, index) => [
+        question.id,
+        index < 2 ? question.correctOptionIndex : question.correctOptionIndex + 1,
+      ])
+    );
 
-    const result = await api.submitQuiz(submission);
+    const result = await api.submitQuiz({ moduleId: "mod-0-5", answers });
 
     expect(result.score).toBe(2);
-    expect(result.percentage).toBe(25);
+    expect(result.totalQuestions).toBe(gitBank!.length);
+    expect(result.percentage).toBe(
+      Math.round((2 / gitBank!.length) * 100)
+    );
     expect(result.passed).toBe(false);
     expect(result.unlockedNextModuleId).toBeNull();
-    expect(result.missedTopics.length).toBe(6);
+    expect(result.missedTopics.length).toBe(gitBank!.length - 2);
   });
 
   it("strips grading truth when client requests quiz questions", async () => {

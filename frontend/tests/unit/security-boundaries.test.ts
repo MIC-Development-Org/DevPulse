@@ -279,10 +279,13 @@ describe("phase 5 answer-key de-bundling invariants (D6)", () => {
     expect(stripComments(source)).not.toContain("QUIZ_BANKS");
   });
 
-  it("QUIZ_BANKS is importable only by the mock adapter clientside", () => {
+  it("QUIZ_BANKS is importable only by the mock adapter and server-only content loader", () => {
     const offenders = new Map<string, string>();
     const root = path.join(S);
-    const allowed = new Set(["mock-api-client.ts"]);
+    // `server-content.ts` renders mock-mode reader/quiz pages as RSCs. It is
+    // guarded by `import "server-only"` (asserted below), so answer keys stay
+    // on the server and are stripped before crossing the client boundary.
+    const allowed = new Set(["mock-api-client.ts", "server-content.ts"]);
 
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir)) {
@@ -307,6 +310,13 @@ describe("phase 5 answer-key de-bundling invariants (D6)", () => {
     // And the mock adapter reads the keys from the source package.
     const mockSource = offenders.get("src/lib/api/mock-api-client.ts");
     expect(mockSource).toContain('@devpulse/curriculum');
+
+    // The RSC loader must remain server-only, and it must strip grading truth
+    // before returning questions to the client.
+    const serverContent = offenders.get("src/lib/content/server-content.ts");
+    expect(serverContent).toContain('import "server-only"');
+    expect(serverContent).toContain("correctOptionIndex: _correct");
+    expect(serverContent).toContain("explanation: _explanation");
   });
 
   it("client modules import the browser-safe contracts surface, never the server barrel (D6)", () => {

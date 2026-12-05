@@ -161,7 +161,7 @@ function TrackCard({ track, index }: { track: Track; index: number }) {
           >
             <Icon className="w-5 h-5" style={{ color: glowMap.badgeAccent }} />
           </div>
-          <span className="font-mono text-xs text-foreground/45">Track 0{track.trackNumber}</span>
+          <span className="font-mono text-xs text-foreground/45">Track {track.trackNumber}</span>
         </div>
 
         <div>

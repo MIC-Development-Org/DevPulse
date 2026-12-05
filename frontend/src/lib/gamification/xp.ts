@@ -1,7 +1,10 @@
 /**
  * XP & Level System for DevPulse gamification layer.
- * All state persisted to localStorage; swapping to backend requires
- * only changing the read/write functions below.
+ *
+ * XP is scoped to the signed-in user id. Guests always read 0 XP — there is
+ * no shared demo XP fallback. The active user is set by the always-mounted
+ * navbar whenever the session changes; pages that award/read XP run inside
+ * that shell.
  */
 
 export const XP_EVENTS = {
@@ -44,23 +47,46 @@ export interface XPState {
   xpEarnedToday: number;
 }
 
-const STORAGE_KEY = "devpulse_xp";
+let activeUserId: string | null = null;
+
+/**
+ * Bind XP storage to the currently signed-in user. Called by the navbar on
+ * session changes and before awarding XP. Guests pass null and always read 0.
+ */
+export function setXPUser(userId: string | null | undefined): void {
+  activeUserId = userId?.trim() || null;
+}
+
+export function getActiveXPUser(): string | null {
+  return activeUserId;
+}
+
+function storageKey(): string | null {
+  return activeUserId ? `devpulse_xp:${activeUserId}` : null;
+}
 
 function getStoredXP(): number {
-  if (typeof window === "undefined") return 850; // SSR fallback: level 3
+  if (typeof window === "undefined") return 0;
+  const key = storageKey();
+  if (!key) return 0;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return 850;
-    return JSON.parse(raw) as number;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === "number" && Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : 0;
   } catch {
-    return 850;
+    return 0;
   }
 }
 
 function storeXP(xp: number): void {
   if (typeof window === "undefined") return;
+  const key = storageKey();
+  if (!key) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(xp));
+    window.localStorage.setItem(key, JSON.stringify(xp));
   } catch {
     // localStorage unavailable
   }
@@ -74,18 +100,19 @@ export function getLevelForXP(xp: number): LevelDefinition {
 }
 
 export function computeXPState(totalXP: number): XPState {
-  const current = getLevelForXP(totalXP);
+  const safeXP = Number.isFinite(totalXP) && totalXP > 0 ? totalXP : 0;
+  const current = getLevelForXP(safeXP);
   const next = LEVELS[current.level] ?? null; // level is 1-indexed, array is 0-indexed
 
   const rangeSize = next ? next.minXP - current.minXP : 1;
-  const progressInRange = totalXP - current.minXP;
+  const progressInRange = safeXP - current.minXP;
   const progressInLevel = next
-    ? Math.min(100, Math.round((progressInRange / rangeSize) * 100))
+    ? Math.min(100, Math.max(0, Math.round((progressInRange / rangeSize) * 100)))
     : 100;
-  const xpToNextLevel = next ? next.minXP - totalXP : 0;
+  const xpToNextLevel = next ? Math.max(0, next.minXP - safeXP) : 0;
 
   return {
-    totalXP,
+    totalXP: safeXP,
     level: current.level,
     levelTitle: current.title,
     levelColor: current.color,
@@ -100,6 +127,7 @@ export function readXPState(): XPState {
 }
 
 export function addXP(amount: number): XPState {
+  if (!Number.isFinite(amount) || amount <= 0) return readXPState();
   const current = getStoredXP();
   const next = current + amount;
   storeXP(next);
@@ -109,16 +137,16 @@ export function addXP(amount: number): XPState {
 /**
  * Phase 5: progress reset also clears local XP (D5 — XP stays client-side,
  * so a full "reset progress" is only honest when the local level goes too).
- * Returns the post-reset state (default SSR fallback level).
+ * Returns the post-reset state for the active user.
  */
 export function resetXP(): XPState {
   if (typeof window !== "undefined") {
+    const key = storageKey();
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      if (key) window.localStorage.removeItem(key);
     } catch {
       // localStorage unavailable
     }
   }
-  return computeXPState(getStoredXP());
+  return computeXPState(0);
 }
-

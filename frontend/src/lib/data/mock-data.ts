@@ -1,8 +1,4 @@
-import {
-  CertificateResource,
-  UserProfile,
-  QuizConfig,
-} from "../contracts";
+import { CertificateResource, QuizConfig } from "../contracts";
 
 export const QUIZ_CONFIG: QuizConfig = {
   passPercentage: 80,
@@ -133,79 +129,8 @@ export const CERTIFICATES: CertificateResource[] = [
   },
 ];
 
-export const MOCK_USER: UserProfile = {
-  id: "user-devpulse-001",
-  name: "Demo User",
-  username: "demo_user",
-  email: "demo@micdev.org",
-  avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
-  streakDays: 14,
-  completedModuleIds: ["mod-0-1", "mod-0-2", "mod-0-3", "mod-0-4"],
-  unlockedModuleIds: ["mod-0-1", "mod-0-2", "mod-0-3", "mod-0-4", "mod-0-5"],
-  currentModuleId: "mod-0-5",
-  quizScores: {
-    "mod-0-1": 100,
-    "mod-0-2": 87.5,
-    "mod-0-3": 100,
-    "mod-0-4": 87.5,
-  },
-  weeklyActivity: {
-    "2026-10-26": 3,
-    "2026-10-27": 4,
-    "2026-10-28": 2,
-    "2026-10-29": 4,
-    "2026-10-30": 3,
-    "2026-10-31": 1,
-    "2026-11-01": 4,
-    "2026-11-02": 3,
-  },
-  badges: [
-    {
-      id: "badge-genesis",
-      title: "Genesis Commit",
-      description: "Enrolled in DevPulse and completed first module",
-      icon: "Sparkles",
-      unlockedAt: "2026-10-18T10:00:00Z",
-    },
-    {
-      id: "badge-networking",
-      title: "Packet Master",
-      description: "Achieved 100% on TCP/TLS and HTTP Deep Dive quizzes",
-      icon: "Wifi",
-      trackId: "track-0",
-      unlockedAt: "2026-10-25T16:30:00Z",
-    },
-    {
-      id: "badge-streak-14",
-      title: "Fortnight Fire",
-      description: "Maintained an active 14-day study streak",
-      icon: "Flame",
-      unlockedAt: "2026-11-02T08:00:00Z",
-    },
-    {
-      id: "badge-git-surgeon",
-      title: "Git Surgeon",
-      description: "Complete Git Basics module and pass quiz on first try",
-      icon: "GitBranch",
-      trackId: "track-0",
-      unlockedAt: null,
-    },
-    {
-      id: "badge-fiber-architect",
-      title: "Fiber Architect",
-      description: "Score 90%+ on React Architecture & Internals quiz",
-      icon: "Atom",
-      trackId: "track-1",
-      unlockedAt: null,
-    },
-    {
-      id: "badge-evm-auditor",
-      title: "EVM Auditor",
-      description: "Complete all Smart Contract Security challenges",
-      icon: "ShieldCheck",
-      trackId: "track-2",
-      unlockedAt: null,
-    },
-  ],
-};
+// NOTE: there is intentionally NO shared MOCK_USER here. Profiles are
+// created per authenticated session (freshUserProfile) and progress is
+// stored per user id — guests and new signups never inherit demo progress,
+// streaks, badges or quiz scores.
 

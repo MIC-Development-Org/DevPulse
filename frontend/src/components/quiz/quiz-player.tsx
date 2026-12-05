@@ -2,9 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { QuizResult, PublicQuizQuestion } from "@/lib/contracts";
 import { api } from "@/lib/api/api-client";
+import type { SessionIdentity } from "@/lib/api/api-client";
+import { recordLearningAction } from "@/lib/gamification/activity";
 import { useToast } from "../ui/toast";
 import { SegmentedProgressBar } from "../ui/progress-bar";
 import { Button } from "../ui/button";
@@ -71,6 +74,7 @@ export function QuizPlayer({
   questions,
 }: QuizPlayerProps) {
   const router = useRouter();
+  const { data: session } = useSession();
   const { showToast } = useToast();
   const [currentIndex, setCurrentIndex] = React.useState<number>(0);
   const [direction, setDirection] = React.useState<number>(1);
@@ -151,7 +155,16 @@ export function QuizPlayer({
     setSubmitError(null);
     setIsSubmitting(true);
     try {
-      const res = await api.submitQuiz({ moduleId, answers });
+      const identity: SessionIdentity | undefined = session?.user?.id
+        ? {
+            id: session.user.id,
+            name: session.user.name,
+            email: session.user.email,
+            image: session.user.image,
+          }
+        : undefined;
+      const res = await api.submitQuiz({ moduleId, answers }, identity);
+      if (identity) recordLearningAction(identity.id, "quiz");
       setResult(res);
     } catch {
       // Honest failure state (no mock grading fallback exists, by design):

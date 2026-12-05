@@ -2,25 +2,23 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion, useSpring, useTransform } from "framer-motion";
+import { useSession } from "next-auth/react";
+import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import { QuizResult as QuizResultType } from "@/lib/contracts";
 import { ProgressRing } from "../ui/progress-ring";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
-import { addXP, readXPState } from "@/lib/gamification/xp";
+import { addXP, readXPState, setXPUser } from "@/lib/gamification/xp";
 import { LevelUpOverlay } from "@/components/gamification/achievement-toast";
 import {
-  CheckCircle2,
   AlertTriangle,
   RotateCcw,
   ArrowRight,
   Sparkles,
   BookOpen,
-  Award,
   ListChecks,
   Zap,
-  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -88,16 +86,23 @@ export function QuizResultView({
   moduleSlug,
   onRetry,
 }: QuizResultProps) {
+  const { data: session } = useSession();
+  const isSignedIn = Boolean(session?.user?.id);
   const isPerfect = result.percentage === 100;
   const xpEarned = isPerfect ? 500 : result.passed ? 200 : 0;
   const [levelUp, setLevelUp] = React.useState<{ level: number; title: string } | null>(null);
   const xpAwardedRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
-    if (!result.passed) return;
+    // Guests can take the public demo quiz, but XP is per account — never
+    // show or award a reward that cannot be saved.
+    if (!result.passed || !isSignedIn) return;
     if (xpAwardedRef.current === result.submissionId) return;
     xpAwardedRef.current = result.submissionId;
 
+    // Bind XP to the signed-in account even if this component mounts before
+    // the navbar's session effect has run.
+    setXPUser(session?.user?.id);
     const before = readXPState();
     addXP(xpEarned);
     const after = readXPState();
@@ -106,7 +111,7 @@ export function QuizResultView({
     }
     // Notify the navbar so the XP pill flashes/animates
     window.dispatchEvent(new CustomEvent("devpulse:xp-gain"));
-  }, [result.passed, result.submissionId, xpEarned]);
+  }, [result.passed, result.submissionId, xpEarned, isSignedIn, session?.user?.id]);
 
   React.useEffect(() => {
     if (!result.passed) return;
@@ -207,7 +212,9 @@ export function QuizResultView({
             {isPerfect
               ? "Flawless Victory!"
               : result.passed
-              ? "Next Module Unlocked!"
+              ? isSignedIn
+                ? "Next Module Unlocked!"
+                : "Mastery Achieved!"
               : "Keep Pushing Forward"}
           </motion.h2>
 
@@ -220,9 +227,30 @@ export function QuizResultView({
             {result.message}
           </motion.p>
 
-          {/* XP Reward */}
-          {result.passed && (
+          {/* XP Reward — signed-in learners only */}
+          {result.passed && isSignedIn && (
             <XPRewardCounter xp={xpEarned} isPerfect={isPerfect} />
+          )}
+          {result.passed && !isSignedIn && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.55 }}
+              className="inline-flex flex-col items-center gap-1 rounded-2xl border border-mint/30 bg-mint/10 px-5 py-3"
+            >
+              <span className="text-sm font-semibold text-foreground">
+                Sign in to keep this result
+              </span>
+              <span className="text-xs text-foreground/55">
+                XP, streaks and module unlocks are saved per account.
+              </span>
+              <Link
+                href="/login"
+                className="mt-1 text-xs font-semibold text-mint hover:underline"
+              >
+                Sign in or create an account
+              </Link>
+            </motion.div>
           )}
 
           {/* CTAs */}

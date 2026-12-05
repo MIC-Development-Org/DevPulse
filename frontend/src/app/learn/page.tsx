@@ -51,7 +51,7 @@ function ModuleCard({
     >
       <div>
         <div className="flex items-center justify-between text-[11px] text-foreground/45 mb-1.5 font-mono">
-          <span>Module 0{track.trackNumber}.{mod.order}</span>
+          <span>Module {track.trackNumber}.{mod.order}</span>
           <span className="flex items-center gap-1">
             <Clock className="w-3 h-3 text-mint" /> {mod.estimatedMinutes}m
           </span>
@@ -176,7 +176,7 @@ export default function LearnPage() {
                   <div>
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="font-mono text-xs uppercase font-semibold text-foreground/45">
-                        Track 0{track.trackNumber}
+                        Track {track.trackNumber}
                       </span>
                       <span className="text-foreground/25">•</span>
                       <Badge variant={track.color} className="text-[10px]">

@@ -2,10 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { api } from "@/lib/api/api-client";
+import type { SessionIdentity } from "@/lib/api/api-client";
 import { ApiError } from "@/lib/api/errors";
 import { UserProfile, Track } from "@/lib/contracts";
-import { readXPState, resetXP, type XPState } from "@/lib/gamification/xp";
+import {
+  readXPState,
+  resetXP,
+  setXPUser,
+  type XPState,
+} from "@/lib/gamification/xp";
+import { recordLearningAction } from "@/lib/gamification/activity";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -28,6 +36,7 @@ import {
 
 export default function ProfilePage() {
   const { showToast } = useToast();
+  const { data: session, status: sessionStatus } = useSession();
   const [user, setUser] = React.useState<UserProfile | null>(null);
   const [tracks, setTracks] = React.useState<Track[]>([]);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
@@ -37,10 +46,34 @@ export default function ProfilePage() {
   const [xpState, setXpState] = React.useState<XPState | null>(null);
 
   React.useEffect(() => {
+    if (sessionStatus === "loading") return;
+
+    if (sessionStatus === "unauthenticated" || !session?.user?.id) {
+      setSignedOut(true);
+      setIsLoading(false);
+      return;
+    }
+
+    const identity: SessionIdentity = {
+      id: session.user.id,
+      name: session.user.name,
+      email: session.user.email,
+      image: session.user.image,
+    };
+
     async function loadData() {
       try {
-        const [u, t] = await Promise.all([api.getUserProfile(), api.getTracks()]);
-        setUser(u);
+        setXPUser(identity.id);
+        const [u, t] = await Promise.all([
+          api.getUserProfile(identity),
+          api.getTracks(),
+        ]);
+        const snapshot = recordLearningAction(identity.id, "visit");
+        setUser({
+          ...u,
+          streakDays: snapshot.streakDays,
+          weeklyActivity: snapshot.days,
+        });
         setTracks(t);
         setXpState(readXPState());
       } catch (error) {
@@ -53,8 +86,14 @@ export default function ProfilePage() {
         setIsLoading(false);
       }
     }
-    loadData();
-  }, []);
+    void loadData();
+  }, [
+    sessionStatus,
+    session?.user?.id,
+    session?.user?.name,
+    session?.user?.email,
+    session?.user?.image,
+  ]);
 
   const handleExportData = () => {
     if (!user) return;
@@ -77,11 +116,19 @@ export default function ProfilePage() {
   };
 
   const handleResetData = async () => {
-    if (confirm("Reset all learning progress, quiz scores and unlock states? This clears your server progress and local XP.")) {
+    if (!session?.user?.id) return;
+    if (confirm("Reset all learning progress, quiz scores, streak activity and unlock states? This clears your real progress and local XP.")) {
       try {
-        const resetUser = await api.resetProgress();
+        const identity: SessionIdentity = {
+          id: session.user.id,
+          name: session.user.name,
+          email: session.user.email,
+          image: session.user.image,
+        };
+        const resetUser = await api.resetProgress(identity);
         setUser(resetUser);
         // D5: XP stays client-side — a full reset clears local XP as well.
+        setXPUser(identity.id);
         setXpState(resetXP());
         showToast({
           title: "Progress Reset",
@@ -168,14 +215,20 @@ export default function ProfilePage() {
     <div className="min-h-screen bg-background py-10 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-10">
       {/* User Header Profile Card */}
       <div className="rounded-3xl border border-border bg-card p-6 sm:p-8 flex flex-col sm:flex-row items-center sm:items-start gap-6 shadow-xl bg-aurora">
-        {/* Avatar */}
-        <div className="relative w-24 h-24 rounded-full ring-4 ring-mint/40 overflow-hidden shrink-0 shadow-lg">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={user.avatarUrl}
-            alt={user.name}
-            className="w-full h-full object-cover"
-          />
+        {/* Avatar — real image when available, initials otherwise */}
+        <div className="relative w-24 h-24 rounded-full ring-4 ring-mint/40 overflow-hidden shrink-0 shadow-lg bg-mint/10 flex items-center justify-center">
+          {user.avatarUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={user.avatarUrl}
+              alt={user.name}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <span className="font-display text-3xl font-black text-mint">
+              {(user.name || user.email || "?").charAt(0).toUpperCase()}
+            </span>
+          )}
         </div>
 
         {/* User Info */}
@@ -185,16 +238,19 @@ export default function ProfilePage() {
               {user.name}
             </h1>
             <Badge variant="mint" className="text-xs font-mono">
-              VERIFIED STUDENT
+              MIC COHORT MEMBER
             </Badge>
           </div>
 
           <p className="font-mono text-xs text-foreground/50">
-            @{user.username} • {user.email}
+            @{user.username}
+            {user.email ? ` • ${user.email}` : ""}
           </p>
 
           <p className="text-xs sm:text-sm text-foreground/70 max-w-lg leading-relaxed pt-1">
-            Software engineer studying full-stack systems and smart contract architecture. Enrolled in MIC Development Dept 2026-27 cohort.
+            Your profile is composed from your own learning activity — module
+            completions, quiz scores and real study streak. Nothing here is
+            shared demo data.
           </p>
 
           {/* Highlights */}
@@ -205,13 +261,21 @@ export default function ProfilePage() {
                 LVL {xpState.level} • {xpState.levelTitle} ({xpState.totalXP.toLocaleString()} XP)
               </Badge>
             )}
-            <Badge variant="amber" className="text-xs py-1 px-3">
-              <Flame className="w-3.5 h-3.5 mr-1 fill-amber-500" />
-              {user.streakDays}-Day Learning Streak
-            </Badge>
+            {user.streakDays > 0 ? (
+              <Badge variant="amber" className="text-xs py-1 px-3">
+                <Flame className="w-3.5 h-3.5 mr-1 fill-amber-500" />
+                {user.streakDays}-Day Learning Streak
+              </Badge>
+            ) : (
+              <Badge variant="amber" className="text-xs py-1 px-3">
+                <Flame className="w-3.5 h-3.5 mr-1" />
+                Start your streak today
+              </Badge>
+            )}
             <Badge variant="blue" className="text-xs py-1 px-3">
               <Award className="w-3.5 h-3.5 mr-1" />
-              {user.completedModuleIds.length} Modules Mastered
+              {user.completedModuleIds.length}{" "}
+              {user.completedModuleIds.length === 1 ? "Module" : "Modules"} Mastered
             </Badge>
           </div>
         </div>
@@ -243,50 +307,59 @@ export default function ProfilePage() {
           <Award className="w-5 h-5 text-mint" /> Earned Badges & Achievements
         </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-          {user.badges.map((badge) => {
-            const isUnlocked = badge.unlockedAt !== null;
+        {user.badges.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card/40 p-6 text-center space-y-1.5">
+            <p className="text-sm font-medium text-foreground">No badges yet</p>
+            <p className="text-xs text-foreground/55">
+              Complete your first module and pass its quiz to earn a badge.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {user.badges.map((badge) => {
+              const isUnlocked = badge.unlockedAt !== null;
 
-            return (
-              <div
-                key={badge.id}
-                className={`p-4 rounded-2xl border transition-all ${
-                  isUnlocked
-                    ? "border-mint/30 bg-card shadow-sm"
-                    : "border-border/60 bg-card/40 opacity-60"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <div
-                    className={`flex items-center justify-center w-8 h-8 rounded-lg border ${
-                      isUnlocked
-                        ? "bg-mint/10 border-mint/20 text-teal-700 dark:text-mint"
-                        : "bg-slate-100 dark:bg-ink-950 border-border text-foreground/40"
-                    }`}
-                  >
-                    <Sparkles className="w-4 h-4" />
+              return (
+                <div
+                  key={badge.id}
+                  className={`p-4 rounded-2xl border transition-all ${
+                    isUnlocked
+                      ? "border-mint/30 bg-card shadow-sm"
+                      : "border-border/60 bg-card/40 opacity-60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div
+                      className={`flex items-center justify-center w-8 h-8 rounded-lg border ${
+                        isUnlocked
+                          ? "bg-mint/10 border-mint/20 text-teal-700 dark:text-mint"
+                          : "bg-slate-100 dark:bg-ink-950 border-border text-foreground/40"
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    {isUnlocked ? (
+                      <span className="font-mono text-[10px] text-mint font-semibold">
+                        UNLOCKED
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[10px] text-foreground/40 flex items-center gap-1">
+                        <Lock className="w-3 h-3" /> LOCKED
+                      </span>
+                    )}
                   </div>
-                  {isUnlocked ? (
-                    <span className="font-mono text-[10px] text-mint font-semibold">
-                      UNLOCKED
-                    </span>
-                  ) : (
-                    <span className="font-mono text-[10px] text-foreground/40 flex items-center gap-1">
-                      <Lock className="w-3 h-3" /> LOCKED
-                    </span>
-                  )}
-                </div>
 
-                <h3 className="font-display text-sm font-semibold text-foreground">
-                  {badge.title}
-                </h3>
-                <p className="text-xs text-foreground/60 mt-1 leading-relaxed">
-                  {badge.description}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+                  <h3 className="font-display text-sm font-semibold text-foreground">
+                    {badge.title}
+                  </h3>
+                  <p className="text-xs text-foreground/60 mt-1 leading-relaxed">
+                    {badge.description}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Verified Quiz Scores Transcript */}
@@ -295,41 +368,63 @@ export default function ProfilePage() {
           <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> Academic Transcript & Quiz Scores
         </h2>
 
-        <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="border-b border-border bg-card-subtle text-foreground/60 font-mono text-[11px] uppercase">
-              <tr>
-                <th className="p-4">Module</th>
-                <th className="p-4">Track</th>
-                <th className="p-4 text-right">Score</th>
-                <th className="p-4 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {completedModules.map((mod) => {
-                const score = user.quizScores[mod.id] || 100;
-                return (
-                  <tr key={mod.id} className="hover:bg-card-subtle/50 transition-colors">
-                    <td className="p-4 font-medium text-foreground">
-                      {mod.title}
-                    </td>
-                    <td className="p-4 text-foreground/60 capitalize font-mono text-xs">
-                      {mod.trackSlug.replace("-", " ")}
-                    </td>
-                    <td className="p-4 text-right font-mono text-teal-700 dark:text-mint font-bold">
-                      {score}%
-                    </td>
-                    <td className="p-4 text-right">
-                      <Badge variant="emerald" className="text-[10px]">
-                        Passed
-                      </Badge>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        {completedModules.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card/40 p-6 text-center space-y-3">
+            <p className="text-sm font-medium text-foreground">
+              No completed modules yet
+            </p>
+            <p className="text-xs text-foreground/55">
+              Pass a module quiz to add a verified score to your transcript.
+            </p>
+            <Link href="/learn">
+              <Button variant="outline" size="sm">
+                Browse the curriculum
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="border-b border-border bg-card-subtle text-foreground/60 font-mono text-[11px] uppercase">
+                <tr>
+                  <th className="p-4">Module</th>
+                  <th className="p-4">Track</th>
+                  <th className="p-4 text-right">Score</th>
+                  <th className="p-4 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {completedModules.map((mod) => {
+                  const score = user.quizScores[mod.id];
+                  const modTrack = tracks.find((t) =>
+                    t.modules.some((m) => m.id === mod.id)
+                  );
+                  return (
+                    <tr key={mod.id} className="hover:bg-card-subtle/50 transition-colors">
+                      <td className="p-4 font-medium text-foreground">
+                        {mod.title}
+                      </td>
+                      <td className="p-4 text-foreground/60 font-mono text-xs">
+                        {modTrack ? `Track ${modTrack.trackNumber}` : "Track"}
+                      </td>
+                      <td className="p-4 text-right font-mono text-teal-700 dark:text-mint font-bold">
+                        {score !== undefined ? `${score}%` : "—"}
+                      </td>
+                      <td className="p-4 text-right">
+                        <Badge
+                          variant={score !== undefined && score >= 80 ? "emerald" : "outline"}
+                          className="text-[10px]"
+                        >
+                          {score !== undefined && score >= 80 ? "Passed" : "Completed"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

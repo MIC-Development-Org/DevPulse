@@ -21,7 +21,12 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { readXPState, computeXPState, type XPState } from "@/lib/gamification/xp";
+import { readXPState, setXPUser, type XPState } from "@/lib/gamification/xp";
+import {
+  ACTIVITY_EVENT,
+  readActivity,
+  recordLearningAction,
+} from "@/lib/gamification/activity";
 import { useModKey } from "@/lib/shortcut";
 
 interface NavbarProps {
@@ -36,35 +41,56 @@ export function Navbar({ onOpenSearch, onOpenShortcuts }: NavbarProps) {
   const user = session?.user ?? null;
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [xpState, setXpState] = React.useState<XPState | null>(null);
-  const [prevXP, setPrevXP] = React.useState(0);
+  const [streakDays, setStreakDays] = React.useState(0);
   const [xpFlash, setXpFlash] = React.useState(false);
+  const previousXPRef = React.useRef(0);
 
+  // Bind XP + streak to the signed-in user. Guests see neither — no shared
+  // demo XP and no hardcoded streak.
   React.useEffect(() => {
-    const state = readXPState();
-    setXpState(state);
-    setPrevXP(state.totalXP);
+    setXPUser(user?.id ?? null);
 
-    // Listen for XP gain events
+    if (!user?.id) {
+      previousXPRef.current = 0;
+      setXpState(null);
+      setStreakDays(0);
+      return;
+    }
+
+    const state = readXPState();
+    previousXPRef.current = state.totalXP;
+    setXpState(state);
+
+    // A signed-in day with any activity counts toward the real streak.
+    const snapshot = recordLearningAction(user.id, "visit");
+    setStreakDays(snapshot.streakDays);
+
     const handleXPGain = () => {
       const next = readXPState();
-      if (next.totalXP !== prevXP) {
-        setXpFlash(true);
+      if (next.totalXP !== previousXPRef.current) {
+        previousXPRef.current = next.totalXP;
         setXpState(next);
-        setPrevXP(next.totalXP);
-        setTimeout(() => setXpFlash(false), 600);
+        setXpFlash(true);
+        window.setTimeout(() => setXpFlash(false), 600);
       }
     };
+    const handleActivity = () => {
+      setStreakDays(readActivity(user.id).streakDays);
+    };
+
     window.addEventListener("devpulse:xp-gain", handleXPGain);
-    return () => window.removeEventListener("devpulse:xp-gain", handleXPGain);
-  }, [prevXP]);
+    window.addEventListener(ACTIVITY_EVENT, handleActivity);
+    return () => {
+      window.removeEventListener("devpulse:xp-gain", handleXPGain);
+      window.removeEventListener(ACTIVITY_EVENT, handleActivity);
+    };
+  }, [user?.id]);
 
   const navLinks = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Curriculum", href: "/learn", icon: Compass },
     { label: "Certificates", href: "/certificates", icon: Award },
   ];
-
-  const streakDays = 14;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/90 backdrop-blur-xl transition-colors">
@@ -128,18 +154,20 @@ export function Navbar({ onOpenSearch, onOpenShortcuts }: NavbarProps) {
             </kbd>
           </button>
 
-          {/* Streak Counter */}
-          <Link
-            href="/dashboard"
-            aria-label={`Current streak: ${streakDays} days`}
-            className="group flex items-center gap-1.5 h-9 px-3 rounded-lg border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 text-amber-700 dark:text-amber-400 transition-all duration-150"
-          >
-            <Flame className="w-4 h-4 fill-amber-500 text-amber-500 group-hover:scale-110 transition-transform" />
-            <span className="font-mono text-xs font-bold">{streakDays}</span>
-          </Link>
+          {/* Streak Counter — only for signed-in users with real activity */}
+          {user && streakDays > 0 && (
+            <Link
+              href="/dashboard"
+              aria-label={`Current streak: ${streakDays} ${streakDays === 1 ? "day" : "days"}`}
+              className="group flex items-center gap-1.5 h-9 px-3 rounded-lg border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 text-amber-700 dark:text-amber-400 transition-all duration-150"
+            >
+              <Flame className="w-4 h-4 fill-amber-500 text-amber-500 group-hover:scale-110 transition-transform" />
+              <span className="font-mono text-xs font-bold">{streakDays}</span>
+            </Link>
+          )}
 
           {/* XP Level Badge (desktop only) */}
-          {xpState && (
+          {user && xpState && (
             <Link
               href="/profile"
               aria-label={`Level ${xpState.level}: ${xpState.levelTitle}, ${xpState.totalXP} XP`}
@@ -311,7 +339,7 @@ export function Navbar({ onOpenSearch, onOpenShortcuts }: NavbarProps) {
             </button>
           </div>
           {/* Mobile XP display */}
-          {xpState && (
+          {user && xpState && (
             <div className="px-3 py-3 rounded-xl border border-border bg-slate-50 dark:bg-ink-950/50 flex items-center justify-between">
               <div className="flex flex-col gap-1">
                 <span className="text-[10px] font-mono text-foreground/50 uppercase tracking-wider">

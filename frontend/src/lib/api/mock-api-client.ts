@@ -13,35 +13,129 @@
   ProgressOverview,
   QuizAttemptHistory,
 } from "../contracts";
+import { TRACKS, CERTIFICATES, QUIZ_CONFIG } from "../data/mock-data";
+import { BADGES, QUIZ_BANKS } from "@devpulse/curriculum";
+import type { ApiClient, SessionIdentity } from "./api-client";
+import { ApiError } from "./errors";
+import { freshUserProfile } from "../profile/guest-profile";
 import {
-  TRACKS,
-  CERTIFICATES,
-  MOCK_USER,
-  QUIZ_CONFIG,
-} from "../data/mock-data";
-import { QUIZ_BANKS } from "@devpulse/curriculum";
-import type { ApiClient } from "./api-client";
-// In-browser mock adapter with LocalStorage persistence so progress and quiz scores stick across page reloads
-export class MockApiClient implements ApiClient {
-  private userKey = "devpulse_user_profile_v1";
+  clearActivity,
+  mergeActivityIntoProfile,
+  recordLearningAction,
+} from "../gamification/activity";
 
-  private getStoredUser(): UserProfile {
-    if (typeof window === "undefined") return MOCK_USER;
-    try {
-      const stored = localStorage.getItem(this.userKey);
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // Fallback
+/**
+ * In-browser mock adapter with LocalStorage persistence.
+ *
+ * Phase 5 identity rules (parity with the live BFF):
+ *  - profile/progress/reset require a real signed-in session and throw 401
+ *    for guests — the mock NEVER serves a shared demo identity;
+ *  - progress is stored per user id, so two accounts on the same browser
+ *    can never see each other's data;
+ *  - a brand-new account starts at zero (no completed modules, no streak,
+ *    no badges, no quiz scores);
+ *  - streak/heatmap are composed from real recorded activity, not demo data.
+ *
+ * Grading remains a mock-only simulation (excluded from production hybrid
+ * builds by build-time dead-code elimination in adapter.ts).
+ */
+export class MockApiClient implements ApiClient {
+  private profileKey(userId: string): string {
+    return `devpulse_user_profile_v2:${userId}`;
+  }
+
+  private requireIdentity(identity?: SessionIdentity | null): SessionIdentity {
+    if (!identity?.id) {
+      throw new ApiError("You need to sign in first.", {
+        code: "unauthorized",
+        status: 401,
+      });
     }
-    return MOCK_USER;
+    return identity;
+  }
+
+  /** Fresh zero-progress profile with the first module unlocked. */
+  private buildFreshProfile(identity: SessionIdentity): UserProfile {
+    const base = freshUserProfile(identity);
+    const firstModule = TRACKS[0]?.modules[0];
+    return {
+      ...base,
+      currentModuleId: firstModule?.id ?? "",
+      unlockedModuleIds: firstModule ? [firstModule.id] : [],
+      // Same editorial catalog as the live backend composer; every badge ships
+      // locked until its rule is genuinely met.
+      badges: BADGES.map((badge) => ({ ...badge })),
+    };
+  }
+
+  /**
+   * Mechanics shared with the backend composer: Genesis Commit unlocks when
+   * the learner completes their first module. No other badge is unlocked here
+   * (the backend also leaves them null until their rules ship), so the UI
+   * never shows a fabricated achievement date.
+   */
+  private withDerivedBadges(profile: UserProfile): UserProfile {
+    if (profile.completedModuleIds.length === 0) return profile;
+    return {
+      ...profile,
+      badges: profile.badges.map((badge) =>
+        badge.id === "badge-genesis" && !badge.unlockedAt
+          ? { ...badge, unlockedAt: new Date().toISOString() }
+          : badge
+      ),
+    };
+  }
+
+  private getStoredUser(identity: SessionIdentity): UserProfile {
+    const fresh = this.buildFreshProfile(identity);
+    if (typeof window === "undefined") return fresh;
+
+    try {
+      const raw = window.localStorage.getItem(this.profileKey(identity.id));
+      if (!raw) return fresh;
+
+      const parsed = JSON.parse(raw) as Partial<UserProfile>;
+      const stored: UserProfile = {
+        ...fresh,
+        ...parsed,
+        // Identity always mirrors the authenticated session, never stale
+        // local data from another account.
+        id: identity.id,
+        name: identity.name?.trim() || parsed.name || fresh.name,
+        email: identity.email?.trim() || parsed.email || fresh.email,
+        avatarUrl: identity.image || parsed.avatarUrl || "",
+        currentModuleId: parsed.currentModuleId || fresh.currentModuleId,
+        unlockedModuleIds: Array.isArray(parsed.unlockedModuleIds)
+          ? parsed.unlockedModuleIds
+          : fresh.unlockedModuleIds,
+        completedModuleIds: Array.isArray(parsed.completedModuleIds)
+          ? parsed.completedModuleIds
+          : [],
+        quizScores:
+          parsed.quizScores && typeof parsed.quizScores === "object"
+            ? parsed.quizScores
+            : {},
+        weeklyActivity: {},
+        badges:
+          Array.isArray(parsed.badges) && parsed.badges.length > 0
+            ? parsed.badges
+            : fresh.badges,
+      };
+      return this.withDerivedBadges(stored);
+    } catch {
+      return fresh;
+    }
   }
 
   private saveStoredUser(user: UserProfile): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !user.id) return;
     try {
-      localStorage.setItem(this.userKey, JSON.stringify(user));
+      window.localStorage.setItem(
+        this.profileKey(user.id),
+        JSON.stringify({ ...user, weeklyActivity: {} })
+      );
     } catch {
-      // Ignore
+      // Ignore storage failures
     }
   }
 
@@ -64,18 +158,24 @@ export class MockApiClient implements ApiClient {
     return { ...mod, quizQuestionCount: QUIZ_BANKS[mod.id]?.length ?? 0 };
   }
 
-  async getUserProfile(): Promise<UserProfile> {
-    return this.getStoredUser();
+  async getUserProfile(identity?: SessionIdentity): Promise<UserProfile> {
+    const who = this.requireIdentity(identity);
+    const profile = this.getStoredUser(who);
+    // Real session-scoped activity is composed at read time; stored profile
+    // rows never carry a fabricated streak or heatmap.
+    return mergeActivityIntoProfile(profile);
   }
 
   /**
-   * Mock-mode progress start: derives the entry from the stored mock user
-   * (the mock has no attempt store), mirroring the server's UNLOCKED/LOCKED
-   * /COMPLETED contract. Never marks a module completed and never invents a
-   * new status — opening merely "touches" the mock activity timestamp.
+   * Mock-mode progress start: derives the entry from the signed-in user's
+   * stored profile, mirroring the server's UNLOCKED/LOCKED/COMPLETED
+   * contract. Never marks a module completed and never invents a new status.
    */
-  async startModule(moduleId: string): Promise<ModuleProgressEntry> {
-    const user = this.getStoredUser();
+  async startModule(
+    moduleId: string,
+    identity?: SessionIdentity
+  ): Promise<ModuleProgressEntry> {
+    const user = this.getStoredUser(this.requireIdentity(identity));
     const completed = user.completedModuleIds.includes(moduleId);
     const unlocked = completed || user.unlockedModuleIds.includes(moduleId);
     return {
@@ -88,8 +188,8 @@ export class MockApiClient implements ApiClient {
     };
   }
 
-  async getProgressOverview(): Promise<ProgressOverview> {
-    const user = this.getStoredUser();
+  async getProgressOverview(identity?: SessionIdentity): Promise<ProgressOverview> {
+    const user = this.getStoredUser(this.requireIdentity(identity));
     const completed = new Set(user.completedModuleIds);
     const unlocked = new Set([...user.unlockedModuleIds]);
     for (const id of completed) unlocked.add(id);
@@ -112,9 +212,12 @@ export class MockApiClient implements ApiClient {
     return { entries, generatedAt: new Date().toISOString() };
   }
 
-  async resetProgress(): Promise<UserProfile> {
-    this.saveStoredUser(MOCK_USER);
-    return MOCK_USER;
+  async resetProgress(identity?: SessionIdentity): Promise<UserProfile> {
+    const who = this.requireIdentity(identity);
+    clearActivity(who.id);
+    const fresh = this.buildFreshProfile(who);
+    this.saveStoredUser(fresh);
+    return fresh;
   }
 
   async getQuizQuestions(
@@ -138,15 +241,15 @@ export class MockApiClient implements ApiClient {
     return bank.map(({ correctOptionIndex: _correct, explanation: _explanation, ...safeQuestion }) => safeQuestion);
   }
 
-  async submitQuiz(submission: QuizSubmission): Promise<QuizResult> {
+  async submitQuiz(
+    submission: QuizSubmission,
+    identity?: SessionIdentity
+  ): Promise<QuizResult> {
     // SERVER-SIDE SCORING SIMULATION — mock mode ONLY. This whole module is
     // excluded from production hybrid builds by build-time dead-code
     // elimination (adapter.ts); the artifacts scanner fails the build if any
     // of it (answer keys included) reaches the client bundle.
-    let bank = QUIZ_BANKS[submission.moduleId];
-    if (!bank || bank.length === 0) {
-      bank = QUIZ_BANKS["mod-0-5"] || [];
-    }
+    const bank = QUIZ_BANKS[submission.moduleId] ?? [];
 
     const questionMap = new Map<string, QuizQuestion>();
     bank.forEach((q) => questionMap.set(q.id, q));
@@ -156,7 +259,6 @@ export class MockApiClient implements ApiClient {
     const missedTopics: MissedTopic[] = [];
 
     const answeredQuestions = Object.entries(submission.answers);
-    const totalQuestions = answeredQuestions.length > 0 ? answeredQuestions.length : QUIZ_CONFIG.questionsPerAttempt;
 
     for (const [qId, selectedOption] of answeredQuestions) {
       const question = questionMap.get(qId);
@@ -179,8 +281,13 @@ export class MockApiClient implements ApiClient {
       }
     }
 
-    const percentage = Math.round((score / totalQuestions) * 100);
-    const passed = percentage >= QUIZ_CONFIG.passPercentage;
+    // Parity with the backend grader: the denominator is the full authored
+    // bank, never the number of questions the client happened to answer.
+    // (Previously answering 1 of 8 correctly produced 100%.)
+    const totalQuestions = bank.length;
+    const percentage =
+      totalQuestions === 0 ? 0 : Math.round((score / totalQuestions) * 100);
+    const passed = totalQuestions > 0 && percentage >= QUIZ_CONFIG.passPercentage;
 
     const topicBreakdown: TopicBreakdown[] = Object.entries(topicStats).map(
       ([topic, stats]) => ({
@@ -207,22 +314,26 @@ export class MockApiClient implements ApiClient {
         }
         if (unlockedNextModuleId) break;
       }
+    }
 
-      // Persist unlock in user profile
-      const user = this.getStoredUser();
+    // Persist progress ONLY for an authenticated user. Guests can still be
+    // graded (public demo), but nothing is written to anyone else's profile.
+    if (identity?.id) {
+      const user = this.getStoredUser(identity);
       const completedSet = new Set(user.completedModuleIds);
-      completedSet.add(submission.moduleId);
+      if (passed) completedSet.add(submission.moduleId);
 
       const unlockedSet = new Set(user.unlockedModuleIds);
-      if (unlockedNextModuleId) {
-        unlockedSet.add(unlockedNextModuleId);
-      }
+      if (passed && unlockedNextModuleId) unlockedSet.add(unlockedNextModuleId);
 
       const updatedUser: UserProfile = {
         ...user,
-        completedModuleIds: Array.from(completedSet),
+        completedModuleIds: passed
+          ? Array.from(completedSet)
+          : user.completedModuleIds,
         unlockedModuleIds: Array.from(unlockedSet),
-        currentModuleId: unlockedNextModuleId || user.currentModuleId,
+        currentModuleId:
+          (passed && unlockedNextModuleId) || user.currentModuleId,
         quizScores: {
           ...user.quizScores,
           [submission.moduleId]: Math.max(
@@ -232,6 +343,7 @@ export class MockApiClient implements ApiClient {
         },
       };
       this.saveStoredUser(updatedUser);
+      recordLearningAction(identity.id, "quiz");
     }
 
     return {
@@ -245,9 +357,14 @@ export class MockApiClient implements ApiClient {
       topicBreakdown,
       missedTopics,
       unlockedNextModuleId,
-      message: passed
-        ? `Outstanding work! You scored ${percentage}% (pass mark is ${QUIZ_CONFIG.passPercentage}%). The next module has been unlocked!`
-        : `You scored ${percentage}%, just below the ${QUIZ_CONFIG.passPercentage}% pass mark. Review the missed concepts below and retry with confidence!`,
+      message:
+        totalQuestions === 0
+          ? "This module has no published quiz bank yet."
+          : passed && !identity?.id
+            ? `You scored ${percentage}% (pass mark is ${QUIZ_CONFIG.passPercentage}%). Sign in to save this result and unlock the next module.`
+            : passed
+              ? `Outstanding work! You scored ${percentage}% (pass mark is ${QUIZ_CONFIG.passPercentage}%). The next module has been unlocked!`
+              : `You scored ${percentage}%, just below the ${QUIZ_CONFIG.passPercentage}% pass mark. Review the missed concepts below and retry with confidence!`,
     };
   }
 
@@ -264,4 +381,3 @@ export class MockApiClient implements ApiClient {
     return [];
   }
 }
-
