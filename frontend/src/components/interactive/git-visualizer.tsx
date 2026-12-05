@@ -386,8 +386,6 @@ export function GitVisualizer({ className }: { className?: string }) {
                 key={commit.id}
                 onClick={() => {
                   setCommandInput("");
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  (window as any).requestAnimationFrame?.(() => {});
                 }}
                 onDoubleClick={() => copySha(commit.id)}
                 className="cursor-pointer group"
