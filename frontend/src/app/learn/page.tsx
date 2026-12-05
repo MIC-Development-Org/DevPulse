@@ -3,8 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion, useInView } from "framer-motion";
+import { useSession } from "next-auth/react";
 import { api } from "@/lib/api/api-client";
 import type { ModuleMeta, Track } from "@/lib/contracts";
+import type { SessionIdentity } from "@/lib/api/api-client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -19,6 +21,8 @@ import {
   Lock,
   Zap,
 } from "lucide-react";
+import { zeroedUserProfile } from "@/lib/profile/guest-profile";
+import { cn } from "@/lib/utils";
 
 const ICONS = { Globe, Layers, Cpu };
 
@@ -26,10 +30,14 @@ function ModuleCard({
   mod,
   track,
   idx,
+  isLocked,
+  isCompleted,
 }: {
   mod: ModuleMeta;
   track: Track;
   idx: number;
+  isLocked: boolean;
+  isCompleted: boolean;
 }) {
   const ref = React.useRef<HTMLAnchorElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-40px" });
@@ -40,14 +48,27 @@ function ModuleCard({
     amber: "group-hover:text-track-2 group-hover:border-track-2/40",
   }[track.color];
 
+  const baseCardClass = `group p-4 rounded-2xl border border-border/70 bg-slate-50 dark:bg-ink-950/40 hover:bg-slate-100 dark:hover:bg-card-subtle transition-all duration-200 flex flex-col justify-between shadow-sm ${accentColor}`;
+
+  const cardClass = cn(
+    baseCardClass,
+    isLocked
+      ? "border-border/50 opacity-65 cursor-not-allowed"
+      : isCompleted
+      ? "border-emerald-500/30"
+      : ""
+  );
+
+  const href = isLocked ? undefined : `/learn/${track.slug}/${mod.slug}`;
+
   return (
     <motion.a
       ref={ref}
-      href={`/learn/${track.slug}/${mod.slug}`}
+      href={href}
       initial={{ opacity: 0, y: 14 }}
       animate={isInView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.4, delay: idx * 0.04, ease: [0.23, 1, 0.32, 1] }}
-      className={`group p-4 rounded-2xl border border-border/70 bg-slate-50 dark:bg-ink-950/40 hover:bg-slate-100 dark:hover:bg-card-subtle transition-all duration-200 flex flex-col justify-between shadow-sm ${accentColor}`}
+      className={cardClass}
     >
       <div>
         <div className="flex items-center justify-between text-[11px] text-foreground/45 mb-1.5 font-mono">
@@ -67,14 +88,20 @@ function ModuleCard({
       </div>
 
       <div className="mt-3 pt-2 border-t border-border/40 flex items-center justify-between text-[11px]">
-        {mod.hasGitVisualizer ? (
+        {isLocked ? (
+          <span className="text-foreground/40 flex items-center gap-1 italic">
+            <Lock className="w-3 h-3" /> Locked
+          </span>
+        ) : mod.hasGitVisualizer ? (
           <span className="text-mint font-medium flex items-center gap-1">
             <GitBranch className="w-3 h-3" /> Live DAG Tool
           </span>
         ) : (
           <span className="text-foreground/35">Mastery Quiz</span>
         )}
-        <ArrowRight className="w-3 h-3 text-foreground/35 group-hover:text-inherit group-hover:translate-x-0.5 transition-all" />
+        {!isLocked && (
+          <ArrowRight className="w-3 h-3 text-foreground/35 group-hover:text-inherit group-hover:translate-x-0.5 transition-all" />
+        )}
       </div>
     </motion.a>
   );
@@ -85,6 +112,13 @@ export default function LearnPage() {
   // fallback — failures show an explicit retry panel).
   const [tracks, setTracks] = React.useState<Track[] | null>(null);
   const [tracksFailed, setTracksFailed] = React.useState(false);
+
+  // User profile drives sequential unlock gating: a module is only open when
+  // every previous module in the same track is completed.
+  const [user, setUser] = React.useState(() => zeroedUserProfile());
+  const [userLoaded, setUserLoaded] = React.useState(false);
+
+  const { data: session, status: sessionStatus } = useSession();
 
   const loadTracks = React.useCallback(() => {
     let cancelled = false;
@@ -104,7 +138,73 @@ export default function LearnPage() {
     };
   }, []);
 
+  // Hydrate the signed-in user's real progress so gating reflects their
+  // actual completion state. Guests keep the zeroed profile (first module of
+  // each track open, everything else locked).
+  React.useEffect(() => {
+    if (sessionStatus === "loading") return;
+
+    let cancelled = false;
+    if (sessionStatus === "unauthenticated" || !session?.user?.id) {
+      setUser(zeroedUserProfile());
+      setUserLoaded(true);
+      return;
+    }
+
+    const identity: SessionIdentity = {
+      id: session.user.id,
+      name: session.user.name,
+      email: session.user.email,
+      image: session.user.image,
+    };
+
+    api
+      .getUserProfile(identity)
+      .then((profile) => {
+        if (!cancelled) {
+          setUser(profile);
+          setUserLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUser(zeroedUserProfile());
+          setUserLoaded(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionStatus, session?.user?.id, session?.user?.name, session?.user?.email, session?.user?.image]);
+
   React.useEffect(() => loadTracks(), [loadTracks]);
+
+  if (tracksFailed) {
+    return (
+      <div className="text-center space-y-4 py-12">
+        <p className="text-sm text-foreground/60 font-mono">
+          The live curriculum is temporarily unavailable. Please try again.
+        </p>
+        <Button variant="outline" onClick={loadTracks}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  if (!tracks || !userLoaded) {
+    return (
+      <div className="h-[64vh] flex flex-col items-center justify-center gap-4">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-16 w-full max-w-md rounded-3xl border border-border bg-card/60 animate-pulse"
+            aria-hidden
+          />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-12">
@@ -128,33 +228,15 @@ export default function LearnPage() {
 
       {/* ── Track Cards ── */}
       <div className="space-y-14">
-        {tracksFailed ? (
-          <div className="text-center space-y-4 py-12">
-            <p className="text-sm text-foreground/60 font-mono">
-              The live curriculum is temporarily unavailable. Please try again.
-            </p>
-            <Button variant="outline" onClick={loadTracks}>
-              Retry
-            </Button>
-          </div>
-        ) : !tracks ? (
-          <>
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="h-64 rounded-3xl border border-border bg-card/60 animate-pulse"
-                aria-hidden
-              />
-            ))}
-          </>
-        ) : (
-          tracks.map((track, trackIdx) => {
+        {tracks.map((track, trackIdx) => {
           const Icon = ICONS[track.icon as keyof typeof ICONS] || Globe;
           const accent = {
             mint:  { border: "border-mint/20",    text: "text-mint",    bg: "bg-mint/10",    badgeBorder: "border-mint/30",    iconColor: "#5EEAD4" },
             blue:  { border: "border-track-1/20", text: "text-track-1", bg: "bg-track-1/10", badgeBorder: "border-track-1/30", iconColor: "#8AB4FF" },
             amber: { border: "border-track-2/20", text: "text-track-2", bg: "bg-track-2/10", badgeBorder: "border-track-2/30", iconColor: "#F5B14C" },
           }[track.color];
+
+          const completedSet = new Set(user.completedModuleIds);
 
           return (
             <motion.div
@@ -206,7 +288,8 @@ export default function LearnPage() {
                 </div>
               </div>
 
-              {/* Modules Grid */}
+              {/* Modules Grid — sequential gating: module N unlocks only after
+                   module N-1 is completed. First module is always open. */}
               <div className="p-6 sm:p-8">
                 <div className="flex items-center justify-between mb-5">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground/45 font-mono">
@@ -218,15 +301,31 @@ export default function LearnPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {track.modules.map((mod, modIdx) => (
-                    <ModuleCard key={mod.id} mod={mod} track={track} idx={modIdx} />
-                  ))}
+                  {track.modules.map((mod, modIdx) => {
+                    const isFirst = modIdx === 0;
+                    const prevModule = track.modules[modIdx - 1];
+                    const isPrevCompleted = prevModule
+                      ? completedSet.has(prevModule.id)
+                      : true;
+                    const isLocked = !isFirst && !isPrevCompleted;
+                    const isCompleted = completedSet.has(mod.id);
+
+                    return (
+                      <ModuleCard
+                        key={mod.id}
+                        mod={mod}
+                        track={track}
+                        idx={modIdx}
+                        isLocked={isLocked}
+                        isCompleted={isCompleted}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             </motion.div>
           );
-          })
-        )}
+        })}
       </div>
     </div>
   );
