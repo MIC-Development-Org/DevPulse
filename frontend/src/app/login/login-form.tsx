@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { signIn } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { ArrowRight, Github, Lock, Mail } from "lucide-react";
 
 export function LoginForm() {
   const { showToast } = useToast();
+  const { update: refreshSession } = useSession();
   const router = useRouter();
   const [email, setEmail] = React.useState<string>("");
   const [password, setPassword] = React.useState<string>("");
@@ -64,8 +65,11 @@ export function LoginForm() {
         description: "Successfully authenticated.",
         type: "success",
       });
-      // Client-side navigation (no full page reload) so the session cookie
-      // set by /api/auth/credentials is picked up immediately by ClientShell.
+      // Refresh the SessionProvider cache from the cookie BEFORE navigating.
+      // Without this, useSession can still report "unauthenticated" for a
+      // moment after router.push and the dashboard flashes its signed-out
+      // panel even though sign-in succeeded.
+      await refreshSession().catch(() => null);
       router.push("/dashboard");
     } catch {
       showToast({

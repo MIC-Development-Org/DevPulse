@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { Track, ModuleMeta, ModuleDetail } from "@/lib/contracts";
 import { TableOfContents, TocItem } from "@/components/reader/table-of-contents";
 import { Callout } from "@/components/reader/callout";
@@ -13,7 +14,7 @@ import { CheatSheetModal } from "@/components/reader/cheat-sheet-modal";
 import { ProgressStartBeacon } from "@/components/reader/progress-start-beacon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { addXP } from "@/lib/gamification/xp";
+import { addXP, setXPUser } from "@/lib/gamification/xp";
 import { XPGainToast } from "@/components/gamification/achievement-toast";
 import {
   Clock,
@@ -43,6 +44,7 @@ export function ModuleReaderClient({
   prevModule,
   nextModule,
 }: ModuleReaderClientProps) {
+  const { data: session } = useSession();
   const [cheatSheetOpen, setCheatSheetOpen] = React.useState<boolean>(false);
   const [practiceCompleted, setPracticeCompleted] = React.useState<boolean>(false);
   const [showXpToast, setShowXpToast] = React.useState<boolean>(false);
@@ -51,9 +53,16 @@ export function ModuleReaderClient({
   const handleTogglePractice = () => {
     const nextState = !practiceCompleted;
     setPracticeCompleted(nextState);
-    // Award XP only the first time the task is completed (no farming)
-    if (nextState && !practiceXpAwardedRef.current) {
+    // Award XP only the first time the task is completed (no farming), and
+    // only for a signed-in learner — guests must not see a fake +100 XP toast
+    // for progress that cannot be saved.
+    if (
+      nextState &&
+      !practiceXpAwardedRef.current &&
+      session?.user?.id
+    ) {
       practiceXpAwardedRef.current = true;
+      setXPUser(session.user.id);
       addXP(100);
       setShowXpToast(true);
       if (typeof window !== "undefined") {
@@ -127,11 +136,11 @@ export function ModuleReaderClient({
         <header className="space-y-4 max-w-4xl">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={track.color} className="text-xs font-mono">
-              Track 0{track.trackNumber}
+              Track {track.trackNumber}
             </Badge>
             <span className="text-foreground/30">•</span>
             <span className="font-mono text-xs text-foreground/50">
-              Module 0{track.trackNumber}.{moduleData.order}
+              Module {track.trackNumber}.{moduleData.order}
             </span>
             <span className="text-foreground/30">•</span>
             <span className="font-mono text-xs text-mint flex items-center gap-1">
@@ -299,8 +308,8 @@ b49de8a71923cb912048f0293e8912301fec841a
 $ git cat-file -p HEAD
 tree 4f981a2938dc81a982103f9821389021a839d012
 parent 3f7bc901a823901bcae812903123891023a98123
-author Alex Rivera <alex@micdev.org> 1730563200 +0000
-committer Alex Rivera <alex@micdev.org> 1730563200 +0000
+author DevPulse Learner <learner@devpulse.dev> 1730563200 +0000
+committer DevPulse Learner <learner@devpulse.dev> 1730563200 +0000
 
 Add responsive layout grid
 

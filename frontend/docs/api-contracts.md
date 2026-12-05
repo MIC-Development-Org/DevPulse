@@ -223,11 +223,11 @@ Returns current authenticated user profile, progress tracking, streak statistics
 **Response `200 OK`**:
 ```json
 {
-  "id": "user-devpulse-001",
-  "name": "Alex Rivera",
-  "username": "arivera_dev",
-  "email": "alex.rivera@micdev.org",
-  "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb",
+  "id": "user-example-001",
+  "name": "Example Learner",
+  "username": "example_learner",
+  "email": "learner@example.com",
+  "avatarUrl": "",
   "streakDays": 14,
   "completedModuleIds": ["mod-0-1", "mod-0-2", "mod-0-3", "mod-0-4"],
   "unlockedModuleIds": ["mod-0-1", "mod-0-2", "mod-0-3", "mod-0-4", "mod-0-5"],

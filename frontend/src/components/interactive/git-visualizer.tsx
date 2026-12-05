@@ -26,16 +26,25 @@ import {
   History,
   Clock,
 } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { cn } from "@/lib/utils";
+import { recordLearningAction } from "@/lib/gamification/activity";
 import {
+  DEFAULT_GIT_AUTHOR,
   useGitEngine,
   type CommitNode,
   type DagVerification,
 } from "./useGitEngine";
 
 export function GitVisualizer({ className }: { className?: string }) {
+  const { data: session } = useSession();
+  // Commits the learner creates carry their real signed-in identity; guests
+  // get a neutral generated identity instead of a hardcoded demo name.
+  const gitAuthor = session?.user?.name
+    ? `${session.user.name} <${session.user.email ?? "learner@devpulse.dev"}>`
+    : DEFAULT_GIT_AUTHOR;
   const {
     commits,
     branches,
@@ -57,15 +66,24 @@ export function GitVisualizer({ className }: { className?: string }) {
     verifyDag,
     copySha,
     handleHistoryNavigate,
-  } = useGitEngine();
+  } = useGitEngine({ author: gitAuthor });
 
   const canvasRef = React.useRef<HTMLDivElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Auto-focus terminal input on mount
+  // Focus the terminal without scrolling the page. Plain focus() scrolled the
+  // homepage down to this embedded tool whenever the logo/navigation landed
+  // on "/" — the real cause of the "logo jumps to the bottom" bug.
   React.useEffect(() => {
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // Opening the Git visualiser is a real learning action (daily missions).
+  React.useEffect(() => {
+    if (session?.user?.id) {
+      recordLearningAction(session.user.id, "git");
+    }
+  }, [session?.user?.id]);
 
   // Auto-scroll canvas to rightmost commit when commits change
   React.useEffect(() => {

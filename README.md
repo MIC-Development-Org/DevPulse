@@ -83,7 +83,7 @@ A curated, filterable directory of free certification programs across web develo
 
 - Ten-level experience progression with a named ladder from Initiate to graduate level.
 - Live progress HUD in the navigation bar with XP bar, level badge, and current route indication.
-- Daily missions, a cohort leaderboard, and a sixteen-week activity heatmap.
+- Daily missions derived from real recorded activity, a session-scoped learner panel, and a sixteen-week activity heatmap.
 - An animated learning trail that communicates node state: completed, active, or locked.
 
 ---
@@ -107,7 +107,7 @@ Each module follows a consistent structure: learning goals, core concept, an int
 - **Styling:** Tailwind CSS with a token-driven design system (semantic CSS variables, per-track accent palettes, dark-first theme).
 - **Validation:** Zod schemas define the domain model and enforce typed boundaries between data and UI.
 - **State:** Server components for data retrieval, client components isolated to interactive surfaces.
-- **Data:** Currently seeded from local mock data with a swappable client adapter, ready to be pointed at a live backend without UI changes.
+- **Data:** Seeded curriculum with a swappable client adapter. Profiles, streaks, quiz scores, and unlock states are recorded per signed-in user (never a shared demo identity), and the same UI runs against the live backend by configuration alone.
 - **Design system:** Documented in [frontend/DESIGN.md](frontend/DESIGN.md) with a full token map, motion budget (spring physics, 60 fps target, zero cumulative layout shift), and `prefers-reduced-motion` compliance.
 
 The system separates presentation, transport, and evaluation into distinct layers:

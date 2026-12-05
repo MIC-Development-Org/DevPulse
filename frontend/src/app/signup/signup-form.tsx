@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { signIn } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
@@ -18,6 +18,7 @@ interface RegisterErrorBody {
 
 export function SignupForm() {
   const router = useRouter();
+  const { update: refreshSession } = useSession();
   const { showToast } = useToast();
   const [name, setName] = React.useState<string>("");
   const [email, setEmail] = React.useState<string>("");
@@ -114,8 +115,9 @@ export function SignupForm() {
         description: "Welcome to DevPulse.",
         type: "success",
       });
-      // Client-side navigation (no full page reload) so the session cookie
-      // set by /api/auth/credentials is picked up immediately by ClientShell.
+      // Refresh the SessionProvider cache before navigating so the dashboard
+      // immediately sees the new account instead of flashing the guest panel.
+      await refreshSession().catch(() => null);
       router.push("/dashboard");
     } catch {
       showToast({
@@ -170,7 +172,7 @@ export function SignupForm() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g., Alex Rivera"
+                  placeholder="Your full name"
                   autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}

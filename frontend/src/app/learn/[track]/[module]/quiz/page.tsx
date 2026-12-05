@@ -1,10 +1,9 @@
 import Link from "next/link";
 import {
-  ModuleDetailSchema,
-  PublicQuizQuestionListSchema,
-  TrackDetailSchema,
-} from "@devpulse/contracts";
-import { backendFetchJson, withNotFound } from "@/lib/bff";
+  getModule,
+  getPublicQuizQuestions,
+  getTrack,
+} from "@/lib/content/server-content";
 import { QuizPlayer } from "@/components/quiz/quiz-player";
 import { ArrowLeft, HelpCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -15,31 +14,19 @@ export default async function QuizPage({
 }: {
   params: { track: string; module: string };
 }) {
-  // Phase 4: real DB-backed content straight from Express (server-to-server).
-  // Unknown slugs render the 404 page via withNotFound.
+  // Mode-aware: seeded curriculum in mock mode, DB-backed Express content in
+  // live mode. Unknown slugs render the 404 page inside the loader.
   const [track, moduleData] = await Promise.all([
-    withNotFound(
-      backendFetchJson(
-        `/tracks/${encodeURIComponent(params.track)}`,
-        TrackDetailSchema
-      )
-    ),
-    withNotFound(
-      backendFetchJson(
-        `/tracks/${encodeURIComponent(params.track)}/modules/${encodeURIComponent(params.module)}`,
-        ModuleDetailSchema
-      )
-    ),
+    getTrack(params.track),
+    getModule(params.track, params.module),
   ]);
 
   // Public questions only (no answer keys/explanations by contract). Empty
   // list = the module has no authored bank yet (honest "coming soon" — never
   // placeholder or fabricated questions).
-  const questions = await withNotFound(
-    backendFetchJson(
-      `/tracks/${encodeURIComponent(track.slug)}/modules/${encodeURIComponent(moduleData.slug)}/quiz`,
-      PublicQuizQuestionListSchema
-    )
+  const questions = await getPublicQuizQuestions(
+    track.slug,
+    moduleData.slug
   );
 
   return (

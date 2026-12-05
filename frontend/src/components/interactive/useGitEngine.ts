@@ -56,7 +56,7 @@ const INITIAL_COMMITS: CommitNode[] = [
     id: "c18a4",
     fullSha: "c18a49f82d129038ba718921a902189031238910",
     message: "Initial repository commit",
-    author: "Alex Rivera <alex@micdev.org>",
+    author: "DevPulse Learner <learner@devpulse.dev>",
     timestamp: "2 days ago",
     parents: [],
     lane: 0,
@@ -67,7 +67,7 @@ const INITIAL_COMMITS: CommitNode[] = [
     id: "e92f1",
     fullSha: "e92f109283ba1290831a98210398120398120398",
     message: "Add basic HTML layout structure",
-    author: "Alex Rivera <alex@micdev.org>",
+    author: "DevPulse Learner <learner@devpulse.dev>",
     timestamp: "1 day ago",
     parents: ["c18a4"],
     lane: 0,
@@ -81,7 +81,7 @@ const INITIAL_COMMITS: CommitNode[] = [
     id: "3f7bc",
     fullSha: "3f7bc901a823901bcae812903123891023a98123",
     message: "Implement navigation bar and hero",
-    author: "Alex Rivera <alex@micdev.org>",
+    author: "DevPulse Learner <learner@devpulse.dev>",
     timestamp: "18 hours ago",
     parents: ["e92f1"],
     lane: 0,
@@ -92,7 +92,7 @@ const INITIAL_COMMITS: CommitNode[] = [
     id: "b49de",
     fullSha: "b49de8a71923cb912048f0293e8912301fec841a",
     message: "Add responsive grid layout clamps",
-    author: "Alex Rivera <alex@micdev.org>",
+    author: "DevPulse Learner <learner@devpulse.dev>",
     timestamp: "6 hours ago",
     parents: ["3f7bc"],
     lane: -1,
@@ -103,7 +103,7 @@ const INITIAL_COMMITS: CommitNode[] = [
     id: "7a15c",
     fullSha: "7a15c89120381092381209381209381209381209",
     message: "Draft auth token middleware validation",
-    author: "Alex Rivera <alex@micdev.org>",
+    author: "DevPulse Learner <learner@devpulse.dev>",
     timestamp: "2 hours ago",
     parents: ["3f7bc"],
     lane: 1,
@@ -124,7 +124,7 @@ const shortSha = () => Math.random().toString(36).substring(2, 7);
 const fullSha = (prefix: string) =>
   `${prefix}${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
 
-const AUTHOR = "Alex Rivera <alex@micdev.org>";
+export const DEFAULT_GIT_AUTHOR = "DevPulse Learner <learner@devpulse.dev>";
 
 const initialState: GitState = {
   commits: INITIAL_COMMITS,
@@ -141,7 +141,8 @@ const parseCommitMessage = (raw: string): string => {
 /** Execute a single git command against a GitState, returning new state + logs. */
 export const executeGitCommand = (
   state: GitState,
-  rawCmd: string
+  rawCmd: string,
+  author: string = DEFAULT_GIT_AUTHOR
 ): GitCommandResult => {
   const trimmed = rawCmd.trim();
   if (!trimmed) return { state, logs: [], error: null };
@@ -345,7 +346,7 @@ export const executeGitCommand = (
         id: newSha,
         fullSha: fullSha(newSha),
         message: msg,
-        author: AUTHOR,
+        author,
         timestamp: "just now",
         parents: [activeCommitId],
         lane: current.lane,
@@ -393,7 +394,7 @@ export const executeGitCommand = (
         id: mergeSha,
         fullSha: fullSha(mergeSha),
         message: `Merge branch '${incoming}' into ${headBranch}`,
-        author: AUTHOR,
+        author,
         timestamp: "just now",
         parents: [activeCommitId, incomingSha],
         lane: 0,
@@ -595,12 +596,15 @@ interface UseGitEngineOptions {
   initialCommits?: CommitNode[];
   initialBranches?: Record<string, string>;
   initialHeadBranch?: string;
+  /** Author applied to commits the learner creates in this session. */
+  author?: string;
 }
 
 export function useGitEngine({
   initialCommits = INITIAL_COMMITS,
   initialBranches = INITIAL_BRANCHES,
   initialHeadBranch = INITIAL_HEAD_BRANCH,
+  author = DEFAULT_GIT_AUTHOR,
 }: UseGitEngineOptions = {}) {
   const [commits, setCommits] = React.useState<CommitNode[]>(initialCommits);
   const [branches, setBranches] = React.useState<Record<string, string>>(initialBranches);
@@ -629,6 +633,18 @@ export function useGitEngine({
     commits[commits.length - 1] ||
     commits[0] ||
     ({} as CommitNode);
+
+  // Replace the neutral demo identity once the real session user is known.
+  React.useEffect(() => {
+    if (author === DEFAULT_GIT_AUTHOR) return;
+    setCommits((prev) =>
+      prev.map((commit) =>
+        commit.author === DEFAULT_GIT_AUTHOR
+          ? { ...commit, author }
+          : commit
+      )
+    );
+  }, [author]);
 
   React.useEffect(() => {
     setDagVerification(verifyDag(commits, branches, headBranch, selectedCommitId));
@@ -659,7 +675,8 @@ export function useGitEngine({
 
     const { state, logs, error } = executeGitCommand(
       { commits, branches, headBranch, selectedCommitId },
-      trimmed
+      trimmed,
+      author
     );
 
     setCommits(state.commits);
