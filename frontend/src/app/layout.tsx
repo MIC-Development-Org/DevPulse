@@ -32,7 +32,7 @@ const monoFont = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "DevPulse | High-Craft Developer Learning Platform",
   description:
-    "Master web fundamentals, modern full-stack systems, and audited blockchain architecture. Built with award-winning craft by MIC Development Dept, Team 5 (2026-27).",
+    "Master web fundamentals, modern full-stack systems, and how blockchains work. Built with award-winning craft by MIC Development Dept, Team 5 (2026-27).",
   keywords: [
     "developer learning platform",
     "web foundations",

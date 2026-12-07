@@ -8,7 +8,7 @@ const TOPICS = [
   { icon: Workflow, label: "React Fiber Reconciler" },
   { icon: Database, label: "Postgres Query Planning" },
   { icon: GitBranch, label: "Directed Acyclic Graphs" },
-  { icon: Lock, label: "EVM Opcodes" },
+  { icon: Lock, label: "Blockchain Consensus" },
   { icon: Globe, label: "HTTP/2 Multiplexing" },
   { icon: Binary, label: "Merkle Trees" },
   { icon: Cpu, label: "Cache Localization" },

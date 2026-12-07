@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import { Terminal, Cpu, Layers, Play, CheckCircle2, Copy, Check, Sparkles, ArrowRight, Lightbulb } from "lucide-react";
@@ -42,8 +42,8 @@ export function InteractiveHeroShowcase() {
     {
       id: "blockchain" as TrackKey,
       topic: "Blockchain",
-      label: "Track 2: Blockchain & EVM",
-      badge: "EVM Opcodes & Gas",
+      label: "Track 2: Blockchain & Web3",
+      badge: "Gas & the EVM",
       color: "amber" as const,
       icon: Cpu,
     },
@@ -108,9 +108,9 @@ export function InteractiveHeroShowcase() {
     blockchain: {
       filename: "evm-stack-machine.evm",
       lang: "solidity",
-      status: "EVM Opcodes Executing: Gas Limit 30,000,000",
+      status: "EVM Executing: Gas Limit 30,000,000",
       code: [
-        "// EVM Opcode Execution & Gas Metering",
+        "// EVM Execution & Gas Metering",
         "0x00: PUSH1 0x42        ; Push constant 66 onto stack       [Gas: 3]",
         "0x02: PUSH1 0x00        ; Target memory offset 0            [Gas: 3]",
         "0x04: MSTORE            ; Store 0x42 into memory[0x00]      [Gas: 6]",
