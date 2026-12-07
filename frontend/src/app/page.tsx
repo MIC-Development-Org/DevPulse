@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import Link from "next/link";
@@ -298,7 +298,7 @@ export default function LandingPage() {
               transition={{ duration: 0.4, delay: 0.65 }}
               className="text-transparent bg-clip-text bg-gradient-to-r from-mint via-track-1 to-track-2 inline"
             >
-              audited smart contracts.
+              your first smart contract.
             </motion.span>
           </motion.h1>
 
@@ -309,7 +309,7 @@ export default function LandingPage() {
             transition={{ delay: 0.75, duration: 0.45 }}
             className="text-base sm:text-xl text-foreground/65 max-w-2xl mx-auto leading-relaxed"
           >
-            The engineering curriculum built for rigor. Master the physical internet, React Fiber internals, relational database tuning, and EVM opcodes — with interactive DAG tooling and server-verified quizzes.
+            The engineering curriculum built for rigor. Master the physical internet, React Fiber internals, relational database tuning, and blockchain fundamentals — with interactive DAG tooling and server-verified quizzes.
           </motion.p>
 
           {/* CTAs */}
@@ -344,7 +344,7 @@ export default function LandingPage() {
             className="pt-6 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto"
           >
             {[
-              { target: 23, suffix: "",    label: "Deep-Dive Modules", accent: "text-teal-700 dark:text-mint" },
+              { target: 21, suffix: "",    label: "Deep-Dive Modules", accent: "text-teal-700 dark:text-mint" },
               { target: "80", suffix: "%", label: "Pass Mark Gate",     accent: "text-blue-700 dark:text-track-1" },
               { target: "100",suffix: "%", label: "Free Certificates",  accent: "text-amber-700 dark:text-track-2" },
               { target: "WCAG",suffix:"",  label: "2.2 AA Verified",    accent: "text-emerald-700 dark:text-emerald-400" },
