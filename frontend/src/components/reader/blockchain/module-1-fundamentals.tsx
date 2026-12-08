@@ -2,7 +2,7 @@ import * as React from "react";
 import { Callout } from "@/components/reader/callout";
 import { CodeBlock } from "@/components/reader/code-block";
 import { DataTable, Figure, HashChainFigure, LayerStackFigure, MerkleFigure } from "./parts";
-import type { LessonParts } from "./types";
+import type { LessonParts, PracticeData } from "./types";
 
 const H3 = ({ children }: { children: React.ReactNode }) => (
   <h3 className="font-display text-lg font-semibold text-foreground pt-3">{children}</h3>
@@ -298,8 +298,42 @@ function Mistakes() {
   );
 }
 
+const PRACTICE: PracticeData = {
+  task:
+    "Open mini_chain.py from the worked example and add two functions: merkle_proof(tx_list, index), which returns the sibling hashes needed to prove one transaction is in a block, and verify_proof(tx, proof, root), which rebuilds the Merkle root from that proof. Test them on four transactions: the proof for the second transaction should hold exactly two hashes and verify against the root, and an edited transaction should fail. Then explain in one sentence why a light client needs only about log2(N) hashes.",
+  filename: "Solution Steps",
+  language: "python",
+  code: `# Add to mini_chain.py (uses sha256() and merkle_root() from the worked example)
+
+def merkle_proof(tx_list, index):
+    level = [sha256(tx) for tx in tx_list]
+    proof = []
+    while len(level) > 1:
+        if len(level) % 2 == 1:
+            level.append(level[-1])
+        sibling = index ^ 1                       # the other node in this pair
+        proof.append((level[sibling], index % 2)) # 1 means our node is the right child
+        level = [sha256(level[i] + level[i + 1]) for i in range(0, len(level), 2)]
+        index //= 2
+    return proof
+
+def verify_proof(tx, proof, root):
+    h = sha256(tx)
+    for sibling, is_right in proof:
+        h = sha256(sibling + h) if is_right else sha256(h + sibling)
+    return h == root
+
+txs = ["tx A", "tx B", "tx C", "tx D"]
+root = merkle_root(txs)
+proof = merkle_proof(txs, 1)                      # proof for "tx B": H(A) then H(CD)
+print(len(proof), verify_proof("tx B", proof, root))        # 2 True
+print(verify_proof("tx B (edited)", proof, root))           # False
+
+# Why log2(N): each tree level adds one sibling hash, and N leaves make log2(N) levels.`,
+};
 export const fundamentals: LessonParts = {
   concept: Concept,
   example: Example,
   mistakes: Mistakes,
+  practice: PRACTICE,
 };

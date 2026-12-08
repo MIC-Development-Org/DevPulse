@@ -8,7 +8,7 @@ import { TableOfContents, TocItem } from "@/components/reader/table-of-contents"
 import { Callout } from "@/components/reader/callout";
 import { CodeBlock } from "@/components/reader/code-block";
 import { VideoCard } from "@/components/reader/video-card";
-import { BlockchainLesson, hasBlockchainLesson } from "@/components/reader/blockchain";
+import { BlockchainLesson, getBlockchainPractice, hasBlockchainLesson } from "@/components/reader/blockchain";
 import { ModuleNotes } from "@/components/reader/module-notes";
 import { GitVisualizer } from "@/components/interactive/git-visualizer";
 import { CheatSheetModal } from "@/components/reader/cheat-sheet-modal";
@@ -422,7 +422,9 @@ export function FilterableCatalog({ items }: { items: Product[] }) {
                 </div>
 
                 <p className="text-sm text-foreground/80 leading-relaxed">
-                  {moduleData.slug === "git-basics"
+                  {hasBlockchainLesson(track.slug, moduleData.slug)
+                    ? getBlockchainPractice(track.slug, moduleData.slug)?.task
+                    : moduleData.slug === "git-basics"
                     ? "In the interactive visualizer above or in your local shell: Create a new branch named 'feature/tokens', commit two simulated changes, switch back to 'main', and merge 'feature/tokens' using a 3-way merge strategy."
                     : "Refactor a component that renders a large array: identify unnecessary re-renders using React DevTools Profiler and introduce useTransition to eliminate input latency."}
                 </p>
@@ -456,9 +458,9 @@ export function FilterableCatalog({ items }: { items: Product[] }) {
                 <CodeBlock
                   isCollapsible
                   defaultExpanded={false}
-                  language="bash"
-                  filename="Solution Steps"
-                  code={`# Step 1: Create and switch to new branch
+                  language={getBlockchainPractice(track.slug, moduleData.slug)?.language ?? "bash"}
+                  filename={getBlockchainPractice(track.slug, moduleData.slug)?.filename ?? "Solution Steps"}
+                  code={getBlockchainPractice(track.slug, moduleData.slug)?.code ?? `# Step 1: Create and switch to new branch
 git switch -c feature/tokens
 
 # Step 2: Make two commits

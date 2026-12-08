@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { LessonPart, LessonParts } from "./types";
+import type { LessonPart, LessonParts, PracticeData } from "./types";
 import { fundamentals } from "./module-1-fundamentals";
 
 /* Registry of authored Track 2 lessons, keyed by module slug.
@@ -18,4 +18,8 @@ export function BlockchainLesson({ slug, part }: { slug: string; part: LessonPar
   if (!lesson) return null;
   const Part = lesson[part];
   return <Part />;
+}
+
+export function getBlockchainPractice(trackSlug: string, moduleSlug: string): PracticeData | null {
+  return hasBlockchainLesson(trackSlug, moduleSlug) ? LESSONS[moduleSlug].practice : null;
 }
