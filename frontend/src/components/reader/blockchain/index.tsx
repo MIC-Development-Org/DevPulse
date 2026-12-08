@@ -5,6 +5,7 @@ import { bitcoin } from "./module-2-bitcoin";
 import { ethHyperledger } from "./module-3-ethereum-hyperledger";
 import { security } from "./module-4-security";
 import { storage } from "./module-5-storage";
+import { capstone } from "./module-6-capstone";
 
 /* Registry of authored Track 2 lessons, keyed by module slug.
    Add each new lesson here as it is written; modules not listed fall back to
@@ -15,6 +16,7 @@ const LESSONS: Record<string, LessonParts> = {
   "ethereum-and-hyperledger": ethHyperledger,
   "security-and-privacy": security,
   "storage-models-and-use-cases": storage,
+  "blockchain-capstone": capstone,
 };
 
 export function hasBlockchainLesson(trackSlug: string, moduleSlug: string): boolean {
