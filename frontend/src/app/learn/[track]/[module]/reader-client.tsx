@@ -8,6 +8,7 @@ import { TableOfContents, TocItem } from "@/components/reader/table-of-contents"
 import { Callout } from "@/components/reader/callout";
 import { CodeBlock } from "@/components/reader/code-block";
 import { VideoCard } from "@/components/reader/video-card";
+import { BlockchainLesson, hasBlockchainLesson } from "@/components/reader/blockchain";
 import { ModuleNotes } from "@/components/reader/module-notes";
 import { GitVisualizer } from "@/components/interactive/git-visualizer";
 import { CheatSheetModal } from "@/components/reader/cheat-sheet-modal";
@@ -184,7 +185,7 @@ export function ModuleReaderClient({
                 2. Core Concept & Architectural Internals
               </h2>
 
-              {moduleData.slug === "git-basics" ? (
+              {hasBlockchainLesson(track.slug, moduleData.slug) ? (<BlockchainLesson slug={moduleData.slug} part="concept" />) : moduleData.slug === "git-basics" ? (
                 <div className="space-y-4 text-foreground/80 leading-relaxed">
                   <p>
                     Git is fundamentally not a delta-based version control system like Subversion or Perforce. Underneath porcelain commands like <code>git add</code> and <code>git commit</code>, Git is a <strong>content-addressable directed acyclic graph (DAG)</strong> layered on top of an immutable key-value object store.
@@ -291,7 +292,7 @@ export function ModuleReaderClient({
                 5. Worked Example & Code Patterns
               </h2>
 
-              {moduleData.slug === "git-basics" ? (
+              {hasBlockchainLesson(track.slug, moduleData.slug) ? (<BlockchainLesson slug={moduleData.slug} part="example" />) : moduleData.slug === "git-basics" ? (
                 <>
                   <p className="text-sm text-foreground/80 leading-relaxed">
                     Here is how to inspect Git&apos;s raw internal plumbing directly in your terminal using <code>git cat-file</code> and <code>git rev-parse</code>:
@@ -378,7 +379,7 @@ export function FilterableCatalog({ items }: { items: Product[] }) {
                 6. Common Production Mistakes
               </h2>
 
-              {moduleData.slug === "git-basics" ? (
+              {hasBlockchainLesson(track.slug, moduleData.slug) ? (<BlockchainLesson slug={moduleData.slug} part="mistakes" />) : moduleData.slug === "git-basics" ? (
                 <>
                   <Callout type="mistake" title="Mistake: Running 'git rebase' on Shared Remote Branches">
                     Rebasing rewrites commit hashes. If you rebase a branch that teammates have already pulled, their local histories will diverge, causing chaotic duplicate merge commits when pushed back. <em>Rule: Never rebase commits that exist on remote main.</em>
