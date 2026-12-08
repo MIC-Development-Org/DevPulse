@@ -53,8 +53,8 @@ export const BADGES: Badge[] = [
   },
   {
     id: "badge-evm-auditor",
-    title: "EVM Auditor",
-    description: "Complete all Smart Contract Security challenges",
+    title: "Chain Guardian",
+    description: "Complete the Security & Privacy Practices module",
     icon: "ShieldCheck",
     trackId: "track-2",
     unlockedAt: null, // rule ships in a later phase

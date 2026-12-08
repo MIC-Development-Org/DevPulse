@@ -16,7 +16,7 @@ import { trackRepository } from "../../src/repositories/track.repository";
 /**
  * Phase 4 learning-content API integration tests.
  *
- * Runs against the real seeded Postgres volume (3 tracks / 23 modules / 18
+ * Runs against the real seeded Postgres volume (3 tracks / 21 modules / 18
  * persisted quiz questions). The suite is read-only for HTTP fixtures — the
  * database failure and empty-list shapes are produced with repository spies
  * that are undone between tests.
@@ -80,12 +80,12 @@ describe("GET /tracks", () => {
         .sort((a: number, b: number) => a - b)
     );
 
-    // Whole corpus preserved: 23 modules across all tracks.
+    // Whole corpus preserved: 21 modules across all tracks.
     const totalModules = res.body.reduce(
       (sum: number, track: { modules: unknown[] }) => sum + track.modules.length,
       0
     );
-    expect(totalModules).toBe(23);
+    expect(totalModules).toBe(21);
 
     // DB anchoring: nested ids/slugs are database rows, not content lookups.
     const firstModule = firstTrack.modules[0];

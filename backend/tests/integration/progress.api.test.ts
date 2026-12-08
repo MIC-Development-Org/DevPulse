@@ -21,7 +21,7 @@ import {
 /**
  * Phase 5 user-progress & grading integration tests.
  *
- * Runs against the real seeded Postgres volume (3 tracks / 23 modules / 18
+ * Runs against the real seeded Postgres volume (3 tracks / 21 modules / 18
  * banked questions). Every HTTP fixture is scoped to a RUN_ID user deleted
  * in afterAll (sessions, attempts, and progress rows cascade with users).
  * Grading expectations are derived from DATABASE rows (never from the shared
@@ -263,13 +263,13 @@ describe("/me/* authentication gating", () => {
 // ---------------------------------------------------------------------------
 
 describe("GET /me/progress (fresh user)", () => {
-  it("returns 23 contract-valid entries with derived unlock state and zero counters", async () => {
+  it("returns 21 contract-valid entries with derived unlock state and zero counters", async () => {
     const { bearer } = await newUser();
     const res = await request(app).get("/me/progress").set(bearer);
 
     expect(res.status).toBe(200);
     expect(() => ProgressOverviewSchema.parse(res.body)).not.toThrow();
-    expect(res.body.entries).toHaveLength(23);
+    expect(res.body.entries).toHaveLength(21);
 
     const unlocked = expectedFreshUnlocked();
     for (const entry of res.body.entries as {

@@ -5,7 +5,7 @@ import { QUIZ_BANKS, TRACKS } from "@devpulse/curriculum";
  * Phase 1 + Phase 4 seed — curriculum structure and quiz banks.
  *
  * Source of truth: shared/curriculum (TRACKS / QUIZ_BANKS). Seeds exactly 3
- * tracks and 23 modules with the stable editorial ids ("track-0", "mod-1-2",
+ * tracks and 21 modules with the stable editorial ids ("track-0", "mod-1-2",
  * ...) so later phases can reference them from progress/attempts logic
  * without a lookup drift. Phase 4 additionally persists the authored quiz
  * banks into the QuizQuestion table (the server owns the answer keys).

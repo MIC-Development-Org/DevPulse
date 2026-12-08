@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import Link from "next/link";
@@ -222,7 +222,7 @@ export default function LearnPage() {
           Engineering Learning Tracks
         </h1>
         <p className="text-base sm:text-lg text-foreground/65 leading-relaxed">
-          From the physical layer of networking through full-stack web applications to decentralized smart contract engineering.
+          From the physical layer of networking through full-stack web applications to blockchain fundamentals and your first smart contract.
         </p>
       </motion.div>
 
