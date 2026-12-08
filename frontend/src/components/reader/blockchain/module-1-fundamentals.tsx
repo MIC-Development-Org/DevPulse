@@ -331,6 +331,7 @@ print(verify_proof("tx B (edited)", proof, root))           # False
 
 # Why log2(N): each tree level adds one sibling hash, and N leaves make log2(N) levels.`,
 };
+
 export const fundamentals: LessonParts = {
   concept: Concept,
   example: Example,
