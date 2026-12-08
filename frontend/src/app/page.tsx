@@ -344,7 +344,7 @@ export default function LandingPage() {
             className="pt-6 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto"
           >
             {[
-              { target: 21, suffix: "",    label: "Deep-Dive Modules", accent: "text-teal-700 dark:text-mint" },
+              { target: tracks ? tracks.reduce((sum, t) => sum + t.moduleCount, 0) : 21, suffix: "",    label: "Deep-Dive Modules", accent: "text-teal-700 dark:text-mint" },
               { target: "80", suffix: "%", label: "Pass Mark Gate",     accent: "text-blue-700 dark:text-track-1" },
               { target: "100",suffix: "%", label: "Free Certificates",  accent: "text-amber-700 dark:text-track-2" },
               { target: "WCAG",suffix:"",  label: "2.2 AA Verified",    accent: "text-emerald-700 dark:text-emerald-400" },
