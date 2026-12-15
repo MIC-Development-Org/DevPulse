@@ -12,6 +12,8 @@ import type { Role } from "@prisma/client";
   userId: string;
   email: string | null;
   name: string | null;
+   image: string | null;
+   emailVerified: string | null;
   role: Role;
   /** Session expiry ISO string, for introspection responses. */
   expiresAt: string;

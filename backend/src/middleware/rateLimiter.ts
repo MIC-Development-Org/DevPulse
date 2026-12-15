@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import rateLimit, { type Options } from "express-rate-limit";
+import rateLimit, { ipKeyGenerator, type Options } from "express-rate-limit";
 import { env } from "../config/env";
 
 export interface RateLimitOptions {
@@ -13,12 +13,9 @@ const tooManyRequests: NonNullable<Options["handler"]> = (_req, res) => {
 };
 
 /**
- * Rate limiter factory for auth endpoints (keyed per client IP).
- *
- * Branched keep-alive disabled only via tests/default; production posture:
- * register 10 / 15 min, login 20 / 15 min (env-tunable). When Express runs
- * behind a trusted reverse proxy, `TRUST_PROXY` must be set so IPs are keyed
- * from the real client, not the proxy — see docs/auth-integration.md.
+ * Rate limiter factory for auth and authenticated `/me/*` endpoints.
+ * Keys authenticated requests by userId (preventing shared BFF IP throttling)
+ * and falls back to IPv6-normalized client IP for anonymous routes.
  */
 export const createRateLimiter = (
   overrides?: Partial<RateLimitOptions>,
@@ -29,6 +26,8 @@ export const createRateLimiter = (
     limit: overrides?.max ?? defaults?.max ?? 100,
     standardHeaders: "draft-7",
     legacyHeaders: false,
+    keyGenerator: (req) =>
+      req.authContext?.userId ?? ipKeyGenerator(req.ip ?? "127.0.0.1"),
     handler: tooManyRequests,
   });
 
