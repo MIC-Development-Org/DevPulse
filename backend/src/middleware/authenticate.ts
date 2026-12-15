@@ -45,6 +45,8 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
       userId: session.user.id,
       email: session.user.email,
       name: session.user.name,
+      image: session.user.image,
+      emailVerified: session.user.emailVerified ? session.user.emailVerified.toISOString() : null,
       role: session.user.role,
       expiresAt: session.expires.toISOString(),
     };

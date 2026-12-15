@@ -18,8 +18,14 @@ import { HttpError } from "../middleware/errorHandler";
  * is an Argon2id hash of a meaningless decoy password — it is not a secret,
  * and it contains no user data.
  */
-const DECOY_ARGON2ID_HASH =
-  "$argon2id$v=19$m=19456,t=2,p=1$uAQWKVXklJeycGUnRRc2JQ$E/r1J5gKZCE34D+9UI+go5+/Y4/GGmPnz+q7j0qDy1Q";
+let cachedDecoyHash: Promise<string> | null = null;
+
+function getDecoyHash(): Promise<string> {
+  if (!cachedDecoyHash) {
+    cachedDecoyHash = hashPassword("decoy-password-for-timing-equalization");
+  }
+  return cachedDecoyHash;
+}
 
 const GENERIC_INVALID_CREDENTIALS = "Invalid email or password";
 const GENERIC_REGISTER_CONFLICT = "This email cannot be used to create an account.";
@@ -79,7 +85,7 @@ export async function verifyCredentials(
   if (!user || user.passwordHash === null) {
     // Burn the same Argon2 time a real verification would take so the wall
     // clock cannot distinguish unknown-email from wrong-password.
-    await verifyPassword(DECOY_ARGON2ID_HASH, password);
+    await verifyPassword(await getDecoyHash(), password);
     throw new HttpError(401, GENERIC_INVALID_CREDENTIALS);
   }
 

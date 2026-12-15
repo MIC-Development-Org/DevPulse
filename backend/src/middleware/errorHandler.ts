@@ -16,7 +16,11 @@ export const errorHandler: (
   req: Request,
   res: Response,
   next: NextFunction
-) => void = (err, _req, res, _next) => {
+) => void = (err, _req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
     return;
