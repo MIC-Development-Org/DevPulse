@@ -71,33 +71,21 @@ export const progressRepository = {
     now: Date,
     client: Prisma.TransactionClient
   ): Promise<UserModuleProgress> => {
-    const existing = await client.userModuleProgress.findUnique({
-      where: { userId_moduleId: { userId, moduleId } },
-    });
+    const status = passed ? "COMPLETED" : "UNLOCKED";
+    const completedAt = passed ? now : null;
 
-    if (!existing) {
-      return client.userModuleProgress.create({
-        data: {
-          userId,
-          moduleId,
-          status: passed ? "COMPLETED" : "UNLOCKED",
-          bestScore: percentage,
-          completedAt: passed ? now : null,
-        },
-      });
-    }
+    const rows = await client.$queryRaw<UserModuleProgress[]>`
+      INSERT INTO "UserModuleProgress" ("userId", "moduleId", "status", "bestScore", "completedAt", "createdAt", "updatedAt")
+      VALUES (${userId}, ${moduleId}, ${status}::"ProgressStatus", ${percentage}, ${completedAt}, ${now}, ${now})
+      ON CONFLICT ("userId", "moduleId") DO UPDATE SET
+        "status" = CASE WHEN EXCLUDED."status" = 'COMPLETED'::"ProgressStatus" THEN 'COMPLETED'::"ProgressStatus" ELSE "UserModuleProgress"."status" END,
+        "bestScore" = GREATEST("UserModuleProgress"."bestScore", EXCLUDED."bestScore"),
+        "completedAt" = COALESCE("UserModuleProgress"."completedAt", EXCLUDED."completedAt"),
+        "updatedAt" = EXCLUDED."updatedAt"
+      RETURNING *;
+    `;
 
-    const nextBest =
-      existing.bestScore === null ? percentage : Math.max(existing.bestScore, percentage);
-
-    return client.userModuleProgress.update({
-      where: { userId_moduleId: { userId, moduleId } },
-      data: {
-        status: passed ? "COMPLETED" : existing.status,
-        bestScore: nextBest,
-        completedAt: passed ? existing.completedAt ?? now : existing.completedAt,
-      },
-    });
+    return rows[0];
   },
 
   /** Progress reset (POST /me/progress/reset) — the caller's rows only. */

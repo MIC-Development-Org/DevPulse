@@ -140,6 +140,7 @@ export type UnlockChain = {
  * unlock because no earlier banked chain exists.
  */
 export function isModuleUnlockedByChain(chain: UnlockChain, moduleId: string): boolean {
+  if (!chain.trackModules.some((m) => m.id === moduleId)) return false;
   if (chain.completedIds.has(moduleId)) return true;
 
   let allEarlierBankedCompleted = true;
