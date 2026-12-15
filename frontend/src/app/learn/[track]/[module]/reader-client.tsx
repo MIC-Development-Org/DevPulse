@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { startTransition } from "react";
 import * as React from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -64,8 +65,10 @@ export function ModuleReaderClient({
     ) {
       practiceXpAwardedRef.current = true;
       setXPUser(session.user.id);
-      addXP(100);
-      setShowXpToast(true);
+      startTransition(() => {
+        addXP(100);
+        setShowXpToast(true);
+      });
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("devpulse:xp-gain"));
       }
