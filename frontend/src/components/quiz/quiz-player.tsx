@@ -59,7 +59,8 @@ const questionVariants = {
 };
 
 const optionVariants = {
-  hidden: { opacity: 0, y: 10 },
+  // No entrance animation on first mount — options render immediately so
+  // the first click is never delayed by layout measurement or slide-in.
   visible: () => ({
     opacity: 1,
     y: 0,
@@ -235,7 +236,6 @@ export function QuizPlayer({
             key={currentIndex}
             custom={direction}
             variants={questionVariants}
-            initial="enter"
             animate="center"
             exit="exit"
             className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xl space-y-6"
@@ -300,7 +300,6 @@ export function QuizPlayer({
                     key={idx}
                     custom={idx}
                     variants={optionVariants}
-                    initial="hidden"
                     animate="visible"
                     onClick={() => handleSelectOption(idx)}
                     whileTap={{ scale: 0.98 }}
