@@ -1,5 +1,6 @@
 "use client";
 
+import { startTransition } from "react";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -58,11 +59,12 @@ const questionVariants = {
 };
 
 const optionVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: (i: number) => ({
+  // No entrance animation on first mount — options render immediately so
+  // the first click is never delayed by layout measurement or slide-in.
+  visible: () => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.06, duration: 0.3, ease: "easeOut" },
+    transition: { duration: 0.2, ease: "easeOut" },
   }),
 };
 
@@ -130,14 +132,18 @@ export function QuizPlayer({
       setShowReviewModal(true);
     } else {
       setDirection(1);
-      setCurrentIndex((p) => p + 1);
+      startTransition(() => {
+        setCurrentIndex((p) => p + 1);
+      });
       setShowHint(false);
     }
   };
 
   const handlePrev = () => {
     setDirection(-1);
-    setCurrentIndex((p) => Math.max(0, p - 1));
+    startTransition(() => {
+      setCurrentIndex((p) => Math.max(0, p - 1));
+    });
     setShowHint(false);
   };
 
@@ -225,12 +231,11 @@ export function QuizPlayer({
 
       {/* Question Card with slide animation */}
       <div className="relative overflow-hidden min-h-[360px]">
-        <AnimatePresence mode="wait" custom={direction}>
+        <AnimatePresence custom={direction}>
           <motion.div
             key={currentIndex}
             custom={direction}
             variants={questionVariants}
-            initial="enter"
             animate="center"
             exit="exit"
             className="rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xl space-y-6"
@@ -295,7 +300,6 @@ export function QuizPlayer({
                     key={idx}
                     custom={idx}
                     variants={optionVariants}
-                    initial="hidden"
                     animate="visible"
                     onClick={() => handleSelectOption(idx)}
                     whileTap={{ scale: 0.98 }}

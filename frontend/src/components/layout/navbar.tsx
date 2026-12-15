@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import * as React from "react";
+import { startTransition } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -59,11 +60,15 @@ export function Navbar({ onOpenSearch, onOpenShortcuts }: NavbarProps) {
 
     const state = readXPState();
     previousXPRef.current = state.totalXP;
-    setXpState(state);
+    startTransition(() => {
+      setXpState(state);
+    });
 
     // A signed-in day with any activity counts toward the real streak.
     const snapshot = recordLearningAction(user.id, "visit");
-    setStreakDays(snapshot.streakDays);
+    startTransition(() => {
+      setStreakDays(snapshot.streakDays);
+    });
 
     const handleXPGain = () => {
       const next = readXPState();
